@@ -2500,7 +2500,7 @@ class IB(Generic[EmptyT]):
         futFopExchange: str,
         underlyingSecType: str,
         underlyingConId: int,
-    ) -> list[OptionChain]:
+    ) -> list[OptionChain] | None:
         """
         Get the option chain.
 
@@ -3519,9 +3519,9 @@ class IB(Generic[EmptyT]):
         futFopExchange: str,
         underlyingSecType: str,
         underlyingConId: int,
-    ) -> Awaitable[list[OptionChain]]:
+    ) -> Awaitable[list[OptionChain] | None]:
         """Async sibling of :meth:`reqSecDefOptParams`."""
-        with self._reqIdRequest() as opened:
+        with self._reqIdRequest(refusal=refusedAsNone) as opened:
             self.client.reqSecDefOptParams(
                 opened.reqId,
                 underlyingSymbol,

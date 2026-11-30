@@ -546,6 +546,13 @@ are fixed in v3.0:
   to answer None on their own timeout, and ``calculateImpliedVolatility``
   and ``calculateOptionPrice`` on a refusal or their timeout, as their
   async siblings were.
+* **``reqSecDefOptParamsAsync`` and its blocking ``reqSecDefOptParams``**
+  answer None when IBKR refuses the request; they answered ``[]``
+  before, which a caller cannot tell from an underlying that lists no
+  options. A gateway that had lost its connection to TWS refused two
+  SEHK chains that way, and "no options listed" went on the record for
+  underlyings that list 109 and 63 strikes. An answer with no chains
+  still answers ``[]``.
 * **Order notices and refused modifications cancelled live orders.** Three
   notices ended the order as Cancelled: 131, whose text says the
   sweep-to-fill flag and display size "will be ignored"; 10018, "Orders
