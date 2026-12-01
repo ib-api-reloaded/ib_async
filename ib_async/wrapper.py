@@ -1806,12 +1806,7 @@ class Wrapper(Generic[EmptyT]):
             ticker.ask = shownPrice
             ticker.askSize = shownSize
         elif tickType in {4, 68}:
-            # for 'last' values, price can be valid with size=0 for updates like 'last SPX price' since SPX doesn't trade
-            # Workaround: for TICK-NYSE, it is valid to have price=-1, size=0 because it can float between -10,000 and 10,000
-            #             and it also never reports a size. As a workaround, check if ticker.close exists as a proxy for "not TICK-NYSE"
-            #             because TICK-NYSE never has open/close values populated.
-            close = ticker.close
-            if price == -1 and size == 0 and self.defaults.isPrice(close) and close > 0:
+            if self._isNoLastTrade(ticker, price, size):
                 shownPrice = self.defaultEmptyPrice
                 shownSize = self.defaultEmptySize
 
@@ -1837,6 +1832,25 @@ class Wrapper(Generic[EmptyT]):
 
         self._logTick(ticker, tickType, shownPrice, shownSize)
         self.pendingTickers.add(ticker)
+
+    def _isNoLastTrade(self, ticker: Ticker[EmptyT], price: float, size: float) -> bool:
+        """Whether a last-price tick is IBKR's marker for no last trade: a
+        price of -1 with a size of 0.
+
+        A trade has a size, so for a contract that trades the marker is
+        always the marker, whichever tick (such as the close) comes first.
+        An index (secType IND) reports its value with a size of 0, and some
+        indexes are -1 as a value: TICK-NYSE ranges from -10,000 to 10,000.
+        Those have no close. For an index, or a contract whose secType is
+        not known, -1 with size 0 is the marker only once a close above 0
+        shows the values are positive."""
+        if price != -1 or size != 0:
+            return False
+        secType = ticker.contract.secType if ticker.contract else ""
+        if secType not in {"IND", ""}:
+            return True
+        close = ticker.close
+        return self.defaults.isPrice(close) and close > 0
 
     def _logTick(
         self,
@@ -1944,7 +1958,7 @@ class Wrapper(Generic[EmptyT]):
 
         shownPrice: float | EmptyT = price
         shownSize: float | EmptyT = size
-        if price == -1 and size == 0:
+        if self._isNoLastTrade(ticker, price, size):
             shownPrice = self.defaultEmptyPrice
             shownSize = self.defaultEmptySize
 

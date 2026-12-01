@@ -561,6 +561,17 @@ are fixed in v3.0:
   routed order while the API precautionary settings do not bypass the
   redirect warning, and 10341, "Parent order id cannot be modified."
   (:issue:`259`, thanks to @lucafranco1994pot-cloud)
+* **IBKR's "no last trade" stayed as a last price of -1 when it came
+  before the close.** IBKR sends a last price of -1 with size 0 when
+  nothing has traded. It became the empty price only once a close above
+  0 had arrived, a check that keeps an index's -1 readings (TICK-NYSE).
+  For a contract that trades it is now the empty price whichever comes
+  first, since a trade has a size; an index, or a contract of unknown
+  type, keeps the close check. Tick-by-tick last prices follow the same
+  rule; they mapped an index's -1 to empty before. With the default
+  ``emptyPrice`` of -1 nothing changes; with another, ``last`` no longer
+  shows -1.0 and the tick log no longer records a -1 last. (:issue:`264`,
+  thanks to @marcokrueger)
 * **Dividends of 1,000 or more were lost.** IBKR's dividend tick separates
   its fields with commas and also groups a number's thousands with them,
   so ``',1,089.45,20261116,2.199'`` split into five fields, was logged as

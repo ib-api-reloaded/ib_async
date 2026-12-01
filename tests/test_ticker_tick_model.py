@@ -247,8 +247,9 @@ class TickProcessing(RuleBasedStateMachine):
             m["prev" + side.capitalize() + "Size"] = m[side + "Size"]
             m[side], m[side + "Size"] = shownPrice, shownSize
         elif tickType in LAST:
-            close = m["close"]
-            if price == -1 and size == 0 and self.isPrice(close) and close > 0:
+            # The ticker's contract is a stock, which trades: -1 with size
+            # 0 is IBKR's marker for no last trade, whatever came before.
+            if price == -1 and size == 0:
                 shownPrice, shownSize = d.emptyPrice, d.emptySize
             m["prevLast"], m["prevLastSize"] = m["last"], m["lastSize"]
             m["last"], m["lastSize"] = shownPrice, shownSize
