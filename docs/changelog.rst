@@ -1,6 +1,21 @@
 ``ib_async`` Changelog
 ======================
 
+3.1
+---
+
+Version 3.1.0 (Unreleased)
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**Added**
+
+* ``IB.placeOrderEvent`` (trade, order) fires on every ``placeOrder``,
+  new order or modification, right after it is sent, with the exact
+  order that was sent. A modification leaves ``trade.order`` on the
+  terms TWS last acknowledged until TWS echoes the change, so the
+  event's order is the only place the new terms can be read when the
+  modification is sent.
+
 3.0
 ---
 

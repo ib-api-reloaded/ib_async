@@ -366,6 +366,14 @@ class IB(Generic[EmptyT]):
         * ``orderModifyEvent`` (trade: :class:`.Trade`):
           Emits when order is modified.
 
+        * ``placeOrderEvent`` (trade: :class:`.Trade`, order: :class:`.Order`):
+          Emits on every :meth:`placeOrder`, new order or modification,
+          right after it is sent, with the exact order that was sent. A
+          modification leaves ``trade.order`` on the terms TWS last
+          acknowledged until TWS echoes the change, so ``order`` is the
+          only place the new terms can be read when the modification is
+          sent.
+
         * ``cancelOrderEvent`` (trade: :class:`.Trade`):
           Emits a trade directly after requesting for it to be cancelled.
 
@@ -461,6 +469,7 @@ class IB(Generic[EmptyT]):
         "barUpdateEvent",
         "newOrderEvent",
         "orderModifyEvent",
+        "placeOrderEvent",
         "cancelOrderEvent",
         "openOrderEvent",
         "orderStatusEvent",
@@ -525,6 +534,7 @@ class IB(Generic[EmptyT]):
         self.barUpdateEvent = Event("barUpdateEvent")
         self.newOrderEvent = Event("newOrderEvent")
         self.orderModifyEvent = Event("orderModifyEvent")
+        self.placeOrderEvent = Event("placeOrderEvent")
         self.cancelOrderEvent = Event("cancelOrderEvent")
         self.openOrderEvent = Event("openOrderEvent")
         self.orderStatusEvent = Event("orderStatusEvent")
@@ -1358,6 +1368,7 @@ class IB(Generic[EmptyT]):
             self._logger.info(f"placeOrder: New order {trade}")
             self.newOrderEvent.emit(trade)
 
+        self.placeOrderEvent.emit(trade, order)
         return trade
 
     def cancelOrder(
