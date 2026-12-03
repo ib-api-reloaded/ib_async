@@ -10,6 +10,8 @@ out of its console and its log files:
 
 * no ``None``, no ``''``, no empty list, no ``NaN`` field ever appears;
 * no ``Decimal('...')`` wrapper — a price prints as ``29403.25``;
+* no ``datetime.datetime(...)`` call — a time prints as ISO 8601,
+  ``2026-09-16T15:30:55+00:00``;
 * IBKR's "not applicable" string boilerplate (``adjustedOrderType='None'``,
   ``shareholder='Not an insider or substantial shareholder'``, TWS's
   ``'?'`` placeholder) never appears;
@@ -131,7 +133,7 @@ ORDER_STATUS_REPR = (
 
 EXECUTION_REPR = (
     "Execution(execId='0000e9b5.68c9f1d2.01.01', "
-    "time=datetime.datetime(2026, 9, 16, 15, 30, 55, tzinfo=datetime.timezone.utc), "
+    "time=2026-09-16T15:30:55+00:00, "
     "acctNumber='U1234567', exchange='CME', side='BOT', shares=1, "
     "price=29403.25, permId=1275529321, clientId=169, orderId=10282, "
     "cumQty=1, avgPrice=29403.25, lastLiquidity=1)"
@@ -145,12 +147,12 @@ COMMISSION_REPORT_REPR = (
 FILL_REPR = (
     f"Fill(contract={CONTRACT_REPR}, execution={EXECUTION_REPR}, "
     f"commissionReport={COMMISSION_REPORT_REPR}, "
-    "time=datetime.datetime(2026, 9, 16, 15, 30, 55, tzinfo=datetime.timezone.utc))"
+    "time=2026-09-16T15:30:55+00:00)"
 )
 
 TRADE_LOG_ENTRY_REPR = (
     "TradeLogEntry("
-    "time=datetime.datetime(2026, 9, 16, 15, 30, 55, tzinfo=datetime.timezone.utc), "
+    "time=2026-09-16T15:30:55+00:00, "
     "status='Filled', message='Fill 1@29403.25')"
 )
 
@@ -302,6 +304,18 @@ def test_decimal_values_print_plain_everything_else_through_repr() -> None:
     assert dataclassDisplayValue(Decimal(1)) == "1"
     assert dataclassDisplayValue("GTC") == "'GTC'"
     assert dataclassDisplayValue(7) == "7"
+
+
+def test_dates_and_times_print_as_iso_8601_to_the_microsecond() -> None:
+    eastern = dt.timezone(dt.timedelta(hours=-5))
+    instant = dt.datetime(2026, 12, 3, 10, 19, 25, 602748, tzinfo=eastern)
+
+    assert dataclassDisplayValue(instant) == "2026-12-03T10:19:25.602748-05:00"
+    assert dataclassDisplayValue(FILL_TIME) == "2026-09-16T15:30:55+00:00"
+    assert dataclassDisplayValue(dt.datetime(2026, 12, 3, 10, 19)) == (
+        "2026-12-03T10:19:00"
+    )
+    assert dataclassDisplayValue(dt.date(2026, 12, 18)) == "2026-12-18"
 
 
 def test_non_defaults_policy_is_untouched_for_its_own_callers() -> None:

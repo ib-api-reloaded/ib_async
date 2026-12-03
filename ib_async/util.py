@@ -490,12 +490,18 @@ def dataclassDisplayValue(value: FieldValue) -> str:
     ``Decimal`` prints as its plain numeric string (``29403.25``, ``1``)
     rather than ``Decimal('29403.25')`` — the wrapper is noise in a log
     line, and every quantity and price on the order plane is a
-    ``Decimal``. Everything else prints through ``repr``, so a nested
-    dataclass renders through its OWN culled repr.
+    ``Decimal``. A date or datetime prints as ISO 8601
+    (``2026-12-03T10:19:25.602748-05:00``) rather than its constructor
+    call: the same instant to the microsecond, with its UTC offset, in a
+    third of the width. Everything else prints through ``repr``, so a
+    nested dataclass renders through its OWN culled repr.
     """
 
     if isinstance(value, Decimal):
         return str(value)
+
+    if isinstance(value, dt.date):
+        return value.isoformat()
 
     return repr(value)
 
@@ -514,6 +520,78 @@ def dataclassRepr(obj: Dataclass) -> str:
     """
     clsName = obj.__class__.__qualname__
     return f"{clsName}({dataclassDisplayPairs(dataclassDisplayFields(obj))})"
+
+
+def dataclassDelta(before: Dataclass, after: Dataclass) -> str:
+    """
+    Render what changed between two states of one ``dataclass`` record,
+    under the display policy of :func:`dataclassRepr`: only fields that
+    carry information (:func:`dataclassDisplayFields`) are compared, and
+    values print through :func:`dataclassDisplayValue`.
+
+    * a changed field reads ``name=old→new``;
+    * a nested dataclass of the same type reports its own changes, as
+      ``name.field=old→new``;
+    * a list that only grew reports what it gained, ``name+=[...]``;
+    * a field that came to carry information reads ``name=new``, and one
+      that stopped, ``name=old→unset``.
+
+    Parts are joined with ``", "`` in declaration order. An empty string
+    means nothing the repr shows changed.
+
+    Raises:
+        TypeError: ``before`` and ``after`` are not the same type.
+    """
+    if type(before) is not type(after):
+        raise TypeError(
+            f"cannot compare a {type(before).__qualname__} "
+            f"with a {type(after).__qualname__}"
+        )
+    return ", ".join(_dataclassDeltaParts(before, after, ""))
+
+
+def _dataclassDeltaParts(before: Dataclass, after: Dataclass, prefix: str) -> list[str]:
+    old = dataclassDisplayFields(before)
+    new = dataclassDisplayFields(after)
+    parts: list[str] = []
+    for field in fields(after):
+        name = field.name
+        label = prefix + name
+        if name not in old:
+            if name in new:
+                parts.append(f"{label}={dataclassDisplayValue(new[name])}")
+            continue
+        was = old[name]
+        if name not in new:
+            parts.append(f"{label}={dataclassDisplayValue(was)}→unset")
+            continue
+        now = new[name]
+        if was == now:
+            continue
+        if (
+            type(was) is type(now)
+            and is_dataclass(was)
+            and not isinstance(was, type)
+            and is_dataclass(now)
+            and not isinstance(now, type)
+        ):
+            parts.extend(_dataclassDeltaParts(was, now, f"{label}."))
+            continue
+        if (
+            isinstance(was, list)
+            and isinstance(now, list)
+            and len(now) > len(was)
+            and now[: len(was)] == was
+        ):
+            gained = ", ".join(
+                [dataclassDisplayValue(item) for item in now[len(was) :]]
+            )
+            parts.append(f"{label}+=[{gained}]")
+            continue
+        parts.append(
+            f"{label}={dataclassDisplayValue(was)}→{dataclassDisplayValue(now)}"
+        )
+    return parts
 
 
 def isnamedtupleinstance(x):

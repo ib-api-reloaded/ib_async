@@ -15,6 +15,20 @@ Version 3.1.0 (Unreleased)
   terms TWS last acknowledged until TWS echoes the change, so the
   event's order is the only place the new terms can be read when the
   modification is sent.
+* ``util.dataclassDelta(before, after)`` renders what changed between two
+  states of one dataclass record under the ``dataclassRepr`` display
+  policy: ``name=old→new``, nested records as ``name.field=old→new``, a
+  list that only grew as ``name+=[...]``, and ``name=old→unset`` for a
+  field that stopped carrying information.
+
+**Changed**
+
+* A date or datetime field in a dataclass repr prints as ISO 8601
+  (``time=2026-12-03T10:19:25.602748-05:00``) instead of its constructor
+  call (``time=datetime.datetime(2026, 12, 3, 10, 19, 25, 602748,
+  tzinfo=...)``): the same instant to the microsecond, with its UTC
+  offset, in about a third of the width. Code that ``eval``'d a repr
+  containing a datetime must parse it with ``datetime.fromisoformat``.
 
 3.0
 ---
