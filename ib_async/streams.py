@@ -2,8 +2,9 @@
 
 A stream is a request IBKR keeps answering until it is cancelled: market
 data, a snapshot until it ends, tick-by-tick, market depth, real-time or
-kept-up-to-date bars, a scanner, PnL. IBKR identifies each by a reqId,
-which ``IB.streams()`` maps to its Stream. The events about one stream
+kept-up-to-date bars, a scanner, PnL, the account summary. IBKR
+identifies each by a reqId, which ``IB.streams()`` maps to its Stream.
+The events about one stream
 (``IB.streamErrorEvent``, the reroute events) carry it, so a handler knows
 which of several streams on one contract they concern.
 
@@ -119,6 +120,12 @@ class ScannerStream(Stream):
     """``IB.reqScannerSubscription``."""
 
     scanData: ScanDataList = field(compare=False, repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class AccountSummaryStream(Stream):
+    """``IB.accountSummary`` / ``IB.reqAccountSummary``: the summary of
+    every account, kept in ``IB.accountSummary()``. One at a time."""
 
 
 @dataclass(frozen=True, slots=True)

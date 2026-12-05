@@ -175,6 +175,7 @@ def test_each_subscription_is_counted_by_kind_and_by_how_it_ends() -> None:
     ib.reqScannerSubscription(SCAN)
     ib.reqPnL("DU1")
     ib.reqPnLSingle("DU1", "", 265598)
+    ib.reqAccountSummaryAsync()
     with pytest.raises(TypeError):
         ib.reqRealTimeBars(OPTION_STR_STRIKE, 5, "TRADES", True)
 
@@ -189,6 +190,7 @@ def test_each_subscription_is_counted_by_kind_and_by_how_it_ends() -> None:
         scanners=1,
         pnl=1,
         pnlSingle=1,
+        accountSummary=1,
         pooledTickers=1,
     )
     assert tickByTick is ib.ticker(STOCK)
@@ -199,15 +201,16 @@ def test_each_subscription_is_counted_by_kind_and_by_how_it_ends() -> None:
     session.receive(errorFrame(reqId, 354, "not subscribed"))
     ib.cancelMktDepth(STOCK)
     c = ib.runtimeState().counters
-    assert (c.subscriptionsAdded, c.subscriptionsNotSent) == (9, 1)
+    assert (c.subscriptionsAdded, c.subscriptionsNotSent) == (10, 1)
     assert c.subscriptionsRefused == 1
     # The one not sent, the one refused, the one cancelled.
     assert c.subscriptionsEnded == 3
-    assertConserved(ib.runtimeState(), liveRequests=0, liveSubs=6)
+    # The account summary request still waits for its summary.
+    assertConserved(ib.runtimeState(), liveRequests=1, liveSubs=7)
 
     session.client.disconnect()
     state = ib.runtimeState()
-    assert state.counters.subscriptionsDisconnected == 6
+    assert state.counters.subscriptionsDisconnected == 7
     assertConserved(state, liveRequests=0, liveSubs=0)
 
 

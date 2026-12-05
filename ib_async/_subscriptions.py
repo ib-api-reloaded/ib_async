@@ -3,7 +3,8 @@
 A :class:`Subscription` is a long-lived live data flow from IB whose
 lifecycle is independent of any single one-shot request: market data,
 tick-by-tick, market depth, real-time bars, historical bars with
-``keepUpToDate``, scanner subscriptions, and PnL streams.
+``keepUpToDate``, scanner subscriptions, PnL streams and the account
+summary.
 
 Each concrete type is self-managing — it knows its own ``reqId``,
 contract, accumulator object, and how to send its cancel — and the
@@ -23,6 +24,7 @@ from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar
 from ib_async.objects import EmptyT
 from ib_async.runtime import SubscriptionState, Tally
 from ib_async.streams import (
+    AccountSummaryStream,
     ContractStream,
     HistoricalBarsStream,
     MarketDataStream,
@@ -369,6 +371,19 @@ class PnLSub(Subscription):
 
 
 @dataclass
+class AccountSummarySub(Subscription):
+    """``IB.reqAccountSummary``. IBKR keeps sending the summary until it is
+    cancelled and allows only two at a time, so there is at most one per
+    connection."""
+
+    def stream(self) -> AccountSummaryStream:
+        return AccountSummaryStream(self.reqId)
+
+    def _send_cancel(self, client: Client) -> None:
+        client.cancelAccountSummary(self.reqId)
+
+
+@dataclass
 class PnLSingleSub(Subscription):
     """``IB.reqPnLSingle``."""
 
@@ -438,6 +453,8 @@ class SubscriptionRegistry(Generic[EmptyT]):
     _by_pnl_single_key: dict[tuple[str, str, int], PnLSingleSub] = field(
         default_factory=dict, init=False
     )
+    # The account summary subscription, if one is live.
+    _account_summary: AccountSummarySub | None = field(default=None, init=False)
 
     # ---- registration ---------------------------------------------------
 
@@ -472,6 +489,10 @@ class SubscriptionRegistry(Generic[EmptyT]):
             self._by_pnl_key[(sub.account, sub.modelCode)] = sub
         elif isinstance(sub, PnLSingleSub):
             self._by_pnl_single_key[(sub.account, sub.modelCode, sub.conId)] = sub
+        elif isinstance(sub, AccountSummarySub):
+            if self._account_summary is not None:
+                raise KeyError("an account summary subscription is already registered")
+            self._account_summary = sub
 
         self._by_reqid[sub.reqId] = sub
         ticker = getattr(sub, "ticker", None)
@@ -572,6 +593,8 @@ class SubscriptionRegistry(Generic[EmptyT]):
             self._by_pnl_key.pop((sub.account, sub.modelCode), None)
         elif isinstance(sub, PnLSingleSub):
             self._by_pnl_single_key.pop((sub.account, sub.modelCode, sub.conId), None)
+        elif isinstance(sub, AccountSummarySub) and self._account_summary is sub:
+            self._account_summary = None
 
     def move(self, sub: Subscription, reqId: int) -> None:
         """Register ``sub`` under ``reqId`` instead (it was sent again
@@ -718,6 +741,11 @@ class SubscriptionRegistry(Generic[EmptyT]):
             return None
         return self._by_market_data_key.get((identity, kind))
 
+    def account_summary(self) -> AccountSummarySub | None:
+        """Return the live :class:`AccountSummarySub`, or ``None``."""
+
+        return self._account_summary
+
     def get_pnl(self, account: str, modelCode: str) -> PnLSub | None:
         """Return the :class:`PnLSub` for ``(account, modelCode)`` or ``None``."""
 
@@ -831,6 +859,7 @@ class SubscriptionRegistry(Generic[EmptyT]):
             scanners=scanners,
             pnl=pnl,
             pnlSingle=pnlSingle,
+            accountSummary=int(self._account_summary is not None),
             pooledTickers=len(self._tickers),
         )
 

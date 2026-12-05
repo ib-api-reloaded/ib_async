@@ -228,6 +228,8 @@ class SubscriptionState:
     scanners: int
     pnl: int
     pnlSingle: int
+    #: The account summary subscription: 0 or 1.
+    accountSummary: int
     #: Live Tickers, those a stream feeds (IB.tickers()).
     pooledTickers: int
 

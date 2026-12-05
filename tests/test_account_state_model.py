@@ -102,6 +102,8 @@ class AccountState(RuleBasedStateMachine):
         self.summaryRequest: Pending | None = None
         self.multiAsks: list[Ask] = []  # finished model-level subscriptions
         self.summaryAsks: list[Ask] = []  # finished summary requests
+        # The connection holds an answered summary subscription.
+        self.summarySubscribed = False
         self.failed: list[AccountFuture] = []  # requests open at a disconnect
         self.events = dict.fromkeys(("value", "summary", "position", "portfolio"), 0)
         self.expected = dict(self.events)
@@ -181,13 +183,13 @@ class AccountState(RuleBasedStateMachine):
 
     @rule(account=st.sampled_from(["", *ACCOUNTS]))
     def request_summary(self, account: str) -> None:
-        """accountSummaryAsync requests the summary once, then answers from
-        the store."""
+        """accountSummaryAsync subscribes once, then answers from the store
+        while the subscription lasts, even when it holds no rows."""
         if self.summaryRequest is not None or not self.tws.connected:
             return
         before = len(self.tws.asks)
         task = self.tws.start(self.ib.accountSummaryAsync(account))
-        if self.summary:
+        if self.summarySubscribed:
             assert len(self.tws.asks) == before
             assert task.done()
             assert set(task.result()) == self._summaryRows(account)
@@ -212,6 +214,7 @@ class AccountState(RuleBasedStateMachine):
         assert set(pending.task.result()) == self._summaryRows(pending.account)
         self.summaryAsks.append(pending.ask)
         self.summaryRequest = None
+        self.summarySubscribed = True
 
     @rule()
     def refuse_summary(self) -> None:
@@ -304,6 +307,7 @@ class AccountState(RuleBasedStateMachine):
             if pending is not None:
                 self.failed.append(pending.task)
         self.accountUpdates = self.positionsRequest = self.summaryRequest = None
+        self.summarySubscribed = False
         self.multiAsks.clear()
         self.summaryAsks.clear()
         self.values.clear()

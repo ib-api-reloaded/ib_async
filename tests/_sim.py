@@ -238,8 +238,10 @@ class SimulatedTws:
         self, name: str, kind: str, reqId: int | None = None, *_: ClientArg
     ) -> None:
         self.cancels.append((name, reqId))
+        # A request answered once may go on (an account summary keeps
+        # sending until cancelled), so the cancel ends it either way.
         for ask in self.asks:
-            if ask.kind == kind and ask.reqId == reqId and ask.open:
+            if ask.kind == kind and ask.reqId == reqId and not ask.cancelled:
                 ask.cancelled = True
 
     def _placed(self, orderId: int, contract: ibi.Contract, order: ibi.Order) -> None:

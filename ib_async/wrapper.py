@@ -25,6 +25,7 @@ from ib_async._requests import (
     refusedAsNone,
 )
 from ib_async._subscriptions import (
+    AccountSummarySub,
     HistoricalBarsSub,
     MktDataSub,
     PnLSingleSub,
@@ -509,11 +510,12 @@ def _sameExecution(earlier: Fill, fill: Fill) -> bool:
 #   1102 - "Connectivity between IB and TWS has been restored - data maintained."
 # These arrive on TWS daily reset boundaries and short network hiccups; they
 # are advisory, not errors. The Watchdog in ``ibcontroller`` reacts to 1100
-# (forces a reconnect) and ``IB._onError`` reacts to 1102 (resubscribes
-# account summary). Promote them to warnings so the log level reflects their
-# informational nature; the wire path still emits ``errorEvent`` for any
-# subscriber that wants the raw stream. 1300 ("TWS socket port has been
-# reset") stays an error because the connection is actually torn down.
+# (forces a reconnect) and ``IB._onError`` to 1101 (sends again the account
+# summary subscription it holds). Promote them to warnings so the log level
+# reflects their informational nature; the wire path still emits
+# ``errorEvent`` for any subscriber that wants the raw stream. 1300 ("TWS
+# socket port has been reset") stays an error because the connection is
+# actually torn down.
 # 10090 and 10091: part of the requested market data is not subscribed.
 # IBKR still sends the rest, and a snapshot still ends with
 # tickSnapshotEnd.
@@ -2699,7 +2701,10 @@ class Wrapper(Generic[EmptyT]):
         # Likewise a keepUpToDate historical request refused before its
         # answer: its subscription will never stream, and its caller may
         # never get the bars to cancel it by. (A bust event's subscription
-        # moved to its fresh reqId above.)
+        # moved to its fresh reqId above.) The same holds for an account
+        # summary request refused before its summary, such as with 322
+        # when the account already has the two IBKR allows: left
+        # registered, the next accountSummary() would not ask again.
         # And any stream refused with an error that ends it
         # (STREAM_ENDING_CODES): left registered, it would be deduplicated
         # onto by the next request for the contract, which would then get
@@ -2708,7 +2713,9 @@ class Wrapper(Generic[EmptyT]):
             sub = self.subscriptions.get_sub(reqId)
             if sub is not None and (
                 (isinstance(sub, MktDataSub) and sub.snapshot)
-                or (isinstance(sub, HistoricalBarsSub) and isRequest)
+                or (
+                    isinstance(sub, HistoricalBarsSub | AccountSummarySub) and isRequest
+                )
                 or errorCode in STREAM_ENDING_CODES
             ):
                 self.tally.subscriptionsRefused += 1

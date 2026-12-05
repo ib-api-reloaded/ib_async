@@ -120,6 +120,7 @@ from .runtime import (
     TransportState,
 )
 from .streams import (
+    AccountSummaryStream,
     ContractStream,
     HistoricalBarsStream,
     MarketDataStream,
@@ -230,6 +231,7 @@ __all__ = [
     "ScannerStream",
     "PnLStream",
     "PnLSingleStream",
+    "AccountSummaryStream",
     "TickAttrib",
     "TickAttribBidAsk",
     "TickAttribLast",

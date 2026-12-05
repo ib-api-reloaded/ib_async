@@ -25,6 +25,8 @@ from ib_async._requests import ReqIdKey
 from ib_async._server_versions import (
     MIN_SERVER_VER_PROTOBUF,
 )
+from ib_async._subscriptions import AccountSummarySub
+from ib_async.contract import Contract
 from ib_async.ibcontroller import Watchdog
 from ib_async.objects import (
     MONETARY_ACCOUNT_VALUE_TAGS,
@@ -668,17 +670,19 @@ def test_ib_disconnect_no_op_when_already_disconnected():
 
 
 def test_background_tasks_strongly_references_reconnect_resync():
-    """When IBKR fires error code 1101 or 1102 ("Connectivity has been
-    restored..."), ``IB._onError`` spawns ``reqAccountSummaryAsync`` as
-    a background resync. Asyncio holds tasks only weakly via the loop,
-    so storing the task in ``_backgroundTasks`` is the explicit strong
-    reference that keeps it from being GC'd mid-run.
+    """When IBKR fires error code 1101 ("Connectivity has been restored -
+    data lost") and the connection holds an account summary subscription,
+    ``IB._onError`` spawns ``reqAccountSummaryAsync`` as a background
+    resync. Asyncio holds tasks only weakly via the loop, so storing the
+    task in ``_backgroundTasks`` is the explicit strong reference that
+    keeps it from being GC'd mid-run.
     """
 
     async def _run():
         ib = ibi.IB()
         assert isinstance(ib._backgroundTasks, set)
         assert ib._backgroundTasks == set()
+        ib.wrapper.subscriptions.add(AccountSummarySub(reqId=7, contract=Contract()))
 
         # Pre-set _apiReady so any internal "isConnected" gate stays
         # quiet on the resync helper. We monkey-patch the helper to a
@@ -705,8 +709,8 @@ def test_background_tasks_strongly_references_reconnect_resync():
 
 
 def test_background_tasks_no_op_on_unrelated_error_codes():
-    """Only 1101 / 1102 spawn the resync task. Other error codes (e.g.
-    321 "Server error validating an API client request") must NOT.
+    """Only 1101 spawns the resync task. Other error codes (e.g. 321
+    "Server error validating an API client request") must NOT.
     """
     ib = ibi.IB()
     ib._onError(reqId=-1, errorCode=321, errorString="benign", contract=None)
