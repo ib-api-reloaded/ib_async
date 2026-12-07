@@ -145,6 +145,7 @@ ruff:
 	uv run ruff format --check .
 	$(PYTHON) scripts/generate_ordertypes.py --check
 	$(PYTHON) scripts/generate_datarequests.py --check
+	$(PYTHON) scripts/check_wire_fields.py --check
 
 # tests/typecheck_*.py are static pins: mypy checks them, pytest never runs them.
 typecheck:

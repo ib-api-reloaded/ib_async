@@ -71,6 +71,15 @@ Version 3.1.0 (2026-12-07)
   upgrade guide says for these seven fields. Code that adds them up must
   skip ``None``. (:issue:`268`)
 
+**Internal**
+
+* ``scripts/check_wire_fields.py``, run by ``make lint`` and CI, checks
+  each record ib_async converts against its protobuf message. Every
+  field on either side must match a field on the other, under its name
+  or a declared rename, or be declared with the reason it has no match.
+  A field no message carries fails the check, and so does a field a new
+  TWS API adds until it is read or declared unused.
+
 3.0
 ---
 
