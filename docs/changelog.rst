@@ -467,6 +467,15 @@ upgrade guide, ``docs/migration/v3.md``, has examples for each change.
   likewise snapshots (``Mapping[int, DOMLevel]``) keyed by row. None of
   the four are ``Ticker(...)`` constructor arguments any more; assigning
   ``ticker.domBids = rows`` still replaces that side's rows.
+* **A portfolio contract's listing exchange is in** ``exchange``. TWS's
+  portfolio message puts it there and leaves ``primaryExchange`` empty;
+  2.x had the value in ``primaryExchange``. Contract details and
+  qualified contracts still fill both fields: ``exchange`` is where an
+  order goes and ``primaryExchange`` the listing. An order placed with a
+  portfolio contract therefore goes to the listing exchange directly;
+  section 10 of the upgrade guide shows how to route it through SMART.
+  ``right`` is empty for a contract that is not an option (2.x had
+  ``"0"``). (:issue:`271`)
 * **Order types are constructors that return an Order.** ``MarketOrder``,
   ``LimitOrder``, ``StopOrder`` and ``StopLimitOrder`` were ``Order``
   subclasses; they are now functions in ``ib_async.ordertypes`` (exported
