@@ -34,6 +34,11 @@ Version 3.1.0 (2026-12-07)
   offset, in about a third of the width. Code that ``eval``'d a repr
   containing a datetime must parse it with ``datetime.fromisoformat``.
 
+**Removed**
+
+* ``ContractDetails.mdSizeMultiplier``. IBKR's contract details message
+  has no such field, so it was always ``1``.
+
 **Fixed**
 
 * **A market data tick without a value read as 0.** A price tick, a
