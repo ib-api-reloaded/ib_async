@@ -236,11 +236,9 @@ def createCancelPnLProto(reqId: int) -> CancelPnL_pb2.CancelPnL:
 def createPnLSingleArgs(proto: PnLSingle_pb2.PnLSingle) -> PnLSingleArgs:
     """``Wrapper.pnlSingle(reqId, pos, dailyPnL, unrealizedPnL, realizedPnL, value)`` args.
 
-    ``position`` is wire ``string`` (Decimal precision). v3.0 preserves
-    that through to the domain ``PnLSingle.position: Decimal | None``
-    so fractional positions on crypto / FRACTIONAL_SIZE_SUPPORT
-    instruments don't silently truncate. An unset P&L or ``value``
-    field is ``None``, as in ``createPnLArgs``.
+    ``position`` is a wire ``string``, fractional for crypto and other
+    fractional-size instruments; it becomes an exact ``Decimal``. An
+    unset P&L or ``value`` field is ``None``, as in ``createPnLArgs``.
     """
     reqId = proto.reqId if proto.HasField("reqId") else 0
     pos = safe_decimal(proto.position) if proto.HasField("position") else None

@@ -193,11 +193,20 @@ def test_pnl_proto_does_not_raise_without_subscription():
     ib.client.decoder.processProtoBuf(94, proto.SerializeToString())
 
 
-def test_pnl_single_proto_fractional_position_truncates_to_int():
-    """Wire ``PnLSingle.position`` is a Decimal-precision string but
-    Wrapper.pnlSingle takes ``pos: int``. Fractional values silently
-    truncate via ``int(safe_decimal(...))``."""
+def test_pnl_single_fractional_position_reaches_the_subscription():
+    """A fractional position, as for crypto, reaches the user's
+    ``PnLSingle`` as an exact ``Decimal``."""
     ib = ibi.IB()
+    pnlSingle = PnLSingle(account="DU1", modelCode="", conId=42)
+    ib.wrapper.subscriptions.add(
+        PnLSingleSub(
+            reqId=7,
+            contract=ibi.contract.Contract(),
+            pnlSingle=pnlSingle,
+            account="DU1",
+            conId=42,
+        )
+    )
     proto = PnLSingle_pb2.PnLSingle(
         reqId=7,
         position="100.5",
@@ -206,9 +215,9 @@ def test_pnl_single_proto_fractional_position_truncates_to_int():
         realizedPnL=2.5,
         value=1000.0,
     )
-    # No PnLSingleSub registered — wrapper drops, but the dispatch
-    # should still decode without raising.
     ib.client.decoder.processProtoBuf(95, proto.SerializeToString())
+    assert pnlSingle.position == Decimal("100.5")
+    assert pnlSingle.dailyPnL == 10.0
 
 
 def test_pnl_unset_fields_reach_the_subscription_as_none():

@@ -281,9 +281,7 @@ def test_pnl_single_nan_position_lands_as_none():
 
 
 def test_pnl_single_fractional_position_preserved():
-    """v3.0 preserves fractional positions for crypto /
-    FRACTIONAL_SIZE_SUPPORT instruments — earlier behaviour
-    truncated to int, silently dropping precision."""
+    """A fractional position, as for crypto, stays an exact ``Decimal``."""
     proto = PnLSingle_pb2.PnLSingle(reqId=42, position="100.7")
     args = createPnLSingleArgs(proto)
     assert args.pos == Decimal("100.7")
