@@ -4,8 +4,8 @@ requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15' and implementation_name != 'pypy'",
     "python_full_version >= '3.15' and implementation_name == 'pypy'",
-    "python_full_version == '3.12.*' and implementation_name == 'pypy'",
     "python_full_version >= '3.13' and python_full_version < '3.15' and implementation_name == 'pypy'",
+    "python_full_version == '3.12.*' and implementation_name == 'pypy'",
     "python_full_version >= '3.12' and python_full_version < '3.15' and implementation_name != 'pypy'",
     "python_full_version < '3.12' and implementation_name != 'pypy'",
     "python_full_version < '3.12' and implementation_name == 'pypy'",
@@ -489,8 +489,8 @@ source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and implementation_name != 'pypy'",
     "python_full_version >= '3.15' and implementation_name == 'pypy'",
-    "python_full_version == '3.12.*' and implementation_name == 'pypy'",
     "python_full_version >= '3.13' and python_full_version < '3.15' and implementation_name == 'pypy'",
+    "python_full_version == '3.12.*' and implementation_name == 'pypy'",
     "python_full_version >= '3.12' and python_full_version < '3.15' and implementation_name != 'pypy'",
 ]
 dependencies = [
@@ -598,8 +598,8 @@ source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and implementation_name != 'pypy'",
     "python_full_version >= '3.15' and implementation_name == 'pypy'",
-    "python_full_version == '3.12.*' and implementation_name == 'pypy'",
     "python_full_version >= '3.13' and python_full_version < '3.15' and implementation_name == 'pypy'",
+    "python_full_version == '3.12.*' and implementation_name == 'pypy'",
     "python_full_version >= '3.12' and python_full_version < '3.15' and implementation_name != 'pypy'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ae/b6/03bb70946330e88ffec97aefd3ea75ba575cb2e762061e0e62a213befee8/docutils-0.22.4.tar.gz", hash = "sha256:4db53b1fde9abecbb74d91230d32ab626d94f6badfc575d6db9194a49df29968", size = 2291750, upload-time = "2025-12-18T19:00:26.443Z" }
@@ -820,8 +820,8 @@ version = "6.155.7"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and implementation_name == 'pypy'",
-    "python_full_version == '3.12.*' and implementation_name == 'pypy'",
     "python_full_version >= '3.13' and python_full_version < '3.15' and implementation_name == 'pypy'",
+    "python_full_version == '3.12.*' and implementation_name == 'pypy'",
     "python_full_version < '3.12' and implementation_name == 'pypy'",
 ]
 dependencies = [
@@ -927,7 +927,7 @@ wheels = [
 
 [[package]]
 name = "ib-async"
-version = "3.0.0"
+version = "3.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aeventkit" },
@@ -1964,8 +1964,8 @@ source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and implementation_name != 'pypy'",
     "python_full_version >= '3.15' and implementation_name == 'pypy'",
-    "python_full_version == '3.12.*' and implementation_name == 'pypy'",
     "python_full_version >= '3.13' and python_full_version < '3.15' and implementation_name == 'pypy'",
+    "python_full_version == '3.12.*' and implementation_name == 'pypy'",
     "python_full_version >= '3.12' and python_full_version < '3.15' and implementation_name != 'pypy'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/95/b0/c7453d0b6e2073c3264468b106ee1563750cecc910965e67357e3698c83e/numpy-2.5.4.tar.gz", hash = "sha256:9a94cf751c9ad8ebaa835bcd3d40dacf8534ad086b88c38029b65123c7999d2a", size = 20866315, upload-time = "2026-10-10T20:05:31.422Z" }
@@ -2592,8 +2592,8 @@ source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and implementation_name != 'pypy'",
     "python_full_version >= '3.15' and implementation_name == 'pypy'",
-    "python_full_version == '3.12.*' and implementation_name == 'pypy'",
     "python_full_version >= '3.13' and python_full_version < '3.15' and implementation_name == 'pypy'",
+    "python_full_version == '3.12.*' and implementation_name == 'pypy'",
     "python_full_version >= '3.12' and python_full_version < '3.15' and implementation_name != 'pypy'",
 ]
 dependencies = [
@@ -2643,8 +2643,8 @@ source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15' and implementation_name != 'pypy'",
     "python_full_version >= '3.15' and implementation_name == 'pypy'",
-    "python_full_version == '3.12.*' and implementation_name == 'pypy'",
     "python_full_version >= '3.13' and python_full_version < '3.15' and implementation_name == 'pypy'",
+    "python_full_version == '3.12.*' and implementation_name == 'pypy'",
     "python_full_version >= '3.12' and python_full_version < '3.15' and implementation_name != 'pypy'",
 ]
 dependencies = [
