@@ -1593,12 +1593,9 @@ class Wrapper(Generic[EmptyT]):
 
         # ``formatDate=3`` omits the year (``MMdd HH:MM:SS <tz>``), so a
         # bar cannot be dated on its own. Keep the wire string and date
-        # the whole ascending run in ``historicalDataEnd`` -- the first
-        # point where IB's response bounds are in hand on every
-        # transport: below server version 196 they ride in the bar frame
-        # itself, from 196 they arrive as their own frame, and the
-        # protobuf ``HistoricalData`` message carries only ``reqId`` plus
-        # bars with the bounds in ``HistoricalDataEnd``.
+        # the whole ascending run in ``historicalDataEnd``: the
+        # ``HistoricalData`` message carries only ``reqId`` and bars, and
+        # IBKR's response bounds arrive in ``HistoricalDataEnd``.
         if not (isinstance(bar.date, str) and isIBShortDatetime(bar.date)):
             bar.date = self._normalizeDatetime(parseIBDatetime(bar.date))  # type: ignore[arg-type]
 
@@ -1758,9 +1755,9 @@ class Wrapper(Generic[EmptyT]):
         size: float,
         attrib: TickAttrib | None = None,
     ):
-        # ``attrib`` carries canAutoExecute / pastLimit / preOpen flags
-        # decoded from the wire ``attrMask`` bitfield. Default ``None``
-        # for backwards compat with callers that pre-date v3.0.
+        # ``attrib`` carries the canAutoExecute / pastLimit / preOpen flags
+        # decoded from the wire ``attrMask`` bitfield; None when the caller
+        # has none.
         ticker = self._get_ticker(reqId)
         if not ticker:
             # Stray tick after :meth:`IB.cancelMktData` is normal — TWS
@@ -1769,11 +1766,8 @@ class Wrapper(Generic[EmptyT]):
             self._logger.debug(f"priceSizeTick: Unknown reqId: {reqId}")
             return
 
-        # Per-quote attribute flags: pastLimit / preOpen / canAutoExecute.
-        # Overwriting a single slot keeps the hot path O(1); historical
-        # per-tick attrib remains available via the ``ticks`` log if a
-        # strategy needs the time series. ``attrib is None`` skips —
-        # legacy wire frames pre-181 don't emit attrMask.
+        # The flags of the last price tick; without ``attrib`` the Ticker
+        # keeps the flags it has.
         if attrib is not None:
             ticker.tickAttrib = attrib
 

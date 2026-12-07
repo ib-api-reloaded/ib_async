@@ -455,12 +455,10 @@ class OrderStatus:
 
 @dataclass(slots=True, frozen=True)
 class OrderCancel:
-    """CME-tagging envelope for cancelOrder + reqGlobalCancel.
-
-    Carries the ``manualOrderCancelTime`` (gate 169), ``extOperator``
-    (gate 192), and ``manualOrderIndicator`` (gate 192) fields the wire
-    protocol grew for CME compliance. ``None`` means unset — the wire encoder
-    skips the field at send time.
+    """The CME tagging fields of a cancel: ``IB.cancelOrder`` sends all
+    three, ``IB.reqGlobalCancel`` sends ``extOperator`` and
+    ``manualOrderIndicator``. An empty string or ``None`` is left off the
+    wire.
     """
 
     manualOrderCancelTime: str = ""

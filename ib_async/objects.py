@@ -249,12 +249,9 @@ class TickAttribLast:
 
 @dataclass
 class HistogramData:
-    # ``size`` is the wire-name (gate >=130).
-    # Earlier ib_async releases coerced this to an integer ``count``,
-    # which silently truncated fractional sizes that legitimately ship
-    # for crypto / FRACTIONAL_SIZE_SUPPORT (gate 163) instruments.
-    # ``Decimal | None`` end-to-end preserves the wire precision and
-    # carries the unset semantics the rest of the domain uses.
+    # ``size`` is the wire name. IBKR sends it as a decimal string,
+    # fractional for crypto and other fractional-size instruments;
+    # ``Decimal | None`` keeps it exact, with ``None`` as the unset value.
     price: float = 0.0
     size: Decimal | None = None
 
@@ -304,12 +301,9 @@ class PnLSingle:
     dailyPnL: float | None = None
     unrealizedPnL: float | None = None
     realizedPnL: float | None = None
-    # Wire ``position`` is a Decimal-shaped string. Earlier ib_async
-    # truncated to ``int``, silently dropping fractional positions for
-    # crypto and other FRACTIONAL_SIZE_SUPPORT (gate 163) instruments.
-    # ``Decimal | None`` matches the wire and the rest of the v3.0
-    # Decimal-native domain; ``None`` is the unset sentinel (falsy
-    # without the NaN truthy-trap).
+    # IBKR sends ``position`` as a decimal string, fractional for crypto
+    # and other fractional-size instruments; ``Decimal | None`` keeps it
+    # exact, with ``None`` as the unset value.
     position: Decimal | None = None
     value: float | None = None
 

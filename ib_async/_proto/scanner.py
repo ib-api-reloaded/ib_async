@@ -21,8 +21,8 @@ Wire-shape notes:
 * ``ScannerSubscription`` send-side mirrors the full ~21-field domain
   dataclass plus both wire map fields:
   ``scannerSubscriptionFilterOptions`` (the documented per-instrument
-  generic filter options shipped on TWS >= MIN_SERVER_VER_SCANNER_GENERIC_OPTS)
-  and ``scannerSubscriptionOptions`` (IBKR-internal).
+  generic filter options) and ``scannerSubscriptionOptions``
+  (IBKR-internal).
 * The news-side requests (article / historical news) carry trailing
   ``map<string, string>`` option fields
   — these are TagValue lists on the public surface; pass-through must
@@ -304,9 +304,9 @@ def createScannerSubscriptionProto(
 
     Both option lists are TagValue trailers written verbatim into the
     proto's ``map<string, string>`` fields. The *filter* options carry
-    the documented per-instrument generic filter settings (server >=
-    MIN_SERVER_VER_SCANNER_GENERIC_OPTS); the other is IBKR-internal but
-    accepted. Empty / ``None`` lists leave the wire fields unset.
+    the documented per-instrument generic filter settings; the other is
+    IBKR-internal but accepted. Empty / ``None`` lists leave the wire
+    fields unset.
     """
     # Wire-boundary coalesce: if a caller stomps ``None`` onto a plain-
     # scalar field (e.g. ``sub.numberOfRows = None``), restore the

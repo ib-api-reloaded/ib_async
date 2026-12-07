@@ -5,8 +5,8 @@ the wire: every protobuf message is sent with ``wire_msgId = canonical +
 200``, and a receiver subtracts 200 to recover the canonical id.
 
 The constants below are IBKR's canonical ids for outbound messages. At
-server version 226, the only one the client accepts, IBKR accepts every
-one of them as protobuf, and the client sends nothing else.
+server versions 226 to 228, the ones the client accepts, IBKR accepts
+every one of them as protobuf, and the client sends nothing else.
 """
 
 from __future__ import annotations
