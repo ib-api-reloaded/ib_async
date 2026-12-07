@@ -25,7 +25,7 @@ from collections.abc import (
 from collections.abc import (
     Set as AbstractSet,
 )
-from dataclasses import Field, fields, is_dataclass
+from dataclasses import Field, dataclass, fields, is_dataclass
 from decimal import Decimal
 from enum import Enum
 from importlib import import_module
@@ -668,6 +668,16 @@ if TYPE_CHECKING:
     Bars: TypeAlias = _PandasBars | _PolarsBars | Iterable[BarData | RealTimeBar]
 
 
+@dataclass(frozen=True, slots=True)
+class _Candle:
+    """One bar's prices as :func:`barplot` draws them."""
+
+    open: float
+    high: float
+    low: float
+    close: float
+
+
 def _plottedPrice(value: Ohlc, bar: int) -> float:
     """Return a bar's price as a float for plotting. Raise ``ValueError``
     if the bar has no price, because such a bar cannot be drawn."""
@@ -715,16 +725,20 @@ def barplot(
     ax.grid(True)
     fig.set_size_inches(10, 6)
     for n, row in enumerate(ohlcTups):
-        open_, high, low, close = [_plottedPrice(v, n) for v in row]
-        if close >= open_:
+        candle = _Candle(*[_plottedPrice(v, n) for v in row])
+        if candle.close >= candle.open:
             color = upColor
-            bodyHi, bodyLo = close, open_
+            bodyHi, bodyLo = candle.close, candle.open
         else:
             color = downColor
-            bodyHi, bodyLo = open_, close
-        line = Line2D(xdata=(n, n), ydata=(low, bodyLo), color=color, linewidth=1)
+            bodyHi, bodyLo = candle.open, candle.close
+        line = Line2D(
+            xdata=(n, n), ydata=(candle.low, bodyLo), color=color, linewidth=1
+        )
         ax.add_line(line)
-        line = Line2D(xdata=(n, n), ydata=(high, bodyHi), color=color, linewidth=1)
+        line = Line2D(
+            xdata=(n, n), ydata=(candle.high, bodyHi), color=color, linewidth=1
+        )
         ax.add_line(line)
         rect = Rectangle(
             xy=(n - 0.3, bodyLo),

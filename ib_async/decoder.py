@@ -801,18 +801,10 @@ class Decoder(Generic[EmptyT]):
         self.wrapper.historicalDataUpdate(a.reqId, a.bar)
 
     def _protoRealtimeBar(self, proto: RealTimeBarTickProto) -> None:
-        a = _converters.historical.createRealtimeBarArgs(proto)
-        self.wrapper.realtimeBar(
-            a.reqId,
-            a.time,
-            a.open_,
-            a.high,
-            a.low,
-            a.close,
-            a.volume,
-            a.wap,
-            a.count,
+        a = _converters.historical.createRealtimeBarArgs(
+            proto, self.wrapper.defaultTimezone
         )
+        self.wrapper.realtimeBar(a.reqId, a.bar)
 
     def _protoHeadTimestamp(self, proto: HeadTimestampProto) -> None:
         a = _converters.historical.createHeadTimestampArgs(proto)

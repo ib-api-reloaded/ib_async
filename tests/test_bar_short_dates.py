@@ -246,14 +246,14 @@ def test_short_bar_update_before_the_dataset_is_dated_is_dropped():
 
 
 def _bar(
-    date: str, open_: float, close: float
+    date: str, opening: float, closing: float
 ) -> HistoricalDataBar_pb2.HistoricalDataBar:
     return HistoricalDataBar_pb2.HistoricalDataBar(
         date=date,
-        open=open_,
-        high=open_ + 1,
-        low=close - 1,
-        close=close,
+        open=opening,
+        high=opening + 1,
+        low=closing - 1,
+        close=closing,
         volume="5583527",
         WAP="208.961",
         barCount=28611,

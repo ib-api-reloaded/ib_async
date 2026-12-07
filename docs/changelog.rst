@@ -7,6 +7,12 @@
 Version 3.1.0 (2026-12-07)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.1.0 completes the move to 3.0. Besides its additions and fixes, it
+makes four breaking changes, listed under Changed (breaking) and Removed:
+datetimes print as ISO 8601 in reprs, ``IneligibilityReason.id_`` is
+``id``, ``Wrapper.realtimeBar`` receives the finished ``RealTimeBar``,
+and ``ContractDetails.mdSizeMultiplier`` is gone.
+
 **Added**
 
 * ``IB.placeOrderEvent`` (trade, order) fires on every ``placeOrder``,
@@ -25,7 +31,7 @@ Version 3.1.0 (2026-12-07)
   ``AccountSummaryStream``, and ``runtimeState().subscriptions`` counts
   it as ``accountSummary``.
 
-**Changed**
+**Changed (breaking)**
 
 * A date or datetime field in a dataclass repr prints as ISO 8601
   (``time=2026-12-03T10:19:25.602748-05:00``) instead of its constructor
@@ -33,6 +39,14 @@ Version 3.1.0 (2026-12-07)
   tzinfo=...)``): the same instant to the microsecond, with its UTC
   offset, in about a third of the width. Code that ``eval``'d a repr
   containing a datetime must parse it with ``datetime.fromisoformat``.
+* ``IneligibilityReason.id_`` is ``id``, the protobuf message's name for
+  it. ``id`` is a builtin, not a keyword, so the attribute needs no
+  underscore. Construct it as ``IneligibilityReason(id=..., ...)``.
+* ``Wrapper.realtimeBar(reqId, bar)`` receives the ``RealTimeBar``, its
+  time already in the default time zone, as ``historicalData(reqId,
+  bar)`` receives its ``BarData``. It took the bar's time and values as
+  nine arguments. Only a ``Wrapper`` subclass that overrides the method
+  or calls it is affected.
 
 **Removed**
 
@@ -71,8 +85,29 @@ Version 3.1.0 (2026-12-07)
   upgrade guide says for these seven fields. Code that adds them up must
   skip ``None``. (:issue:`268`)
 
+**Documentation**
+
+* The 3.0 upgrade guide is rewritten against the code, by topic, with
+  only working 3.x examples (:issue:`267`). It now also explains where a
+  portfolio contract keeps its listing exchange and how to route an
+  order for it through SMART (:issue:`271`).
+* The 3.0.0 changelog is corrected against the code and the 2.1.0
+  source: features new in 3.0 are under Added, and fixes for bugs that
+  never shipped in a release are gone.
+* The README's P&L example subscribes through ``ib.pnlEvent`` (``PnL``
+  has no ``updateEvent``) and prints ``n/a`` for an unset field.
+  (:issue:`268`)
+
 **Internal**
 
+* A test checks every Python example in the upgrade guide and the README
+  against the code: each parses, names only what exists, and calls each
+  method and class with arguments its signature accepts.
+* The documentation site is published only from release tags.
+* Dependencies and tool pins are updated (polars 2.2, pytest 9.2, mypy
+  2.4.1, ruff 0.17.6, Sphinx 9.2, prettier 3.10.2 and the rest). The
+  documentation build installs pandas and matplotlib, so the API pages
+  resolve ``util``'s type aliases.
 * ``scripts/check_wire_fields.py``, run by ``make lint`` and CI, checks
   each record ib_async converts against its protobuf message. Every
   field on either side must match a field on the other, under its name

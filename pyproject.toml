@@ -191,6 +191,10 @@ select = [
   "I",
   # simplifications
   "SIM",
+  # no variable or parameter named after a builtin (open, id, type, ...);
+  # a field or attribute may use the name (bar.open)
+  "A001",
+  "A002",
   # pathlib over os.path / open()
   "PTH",
   # modern idioms (refurb)

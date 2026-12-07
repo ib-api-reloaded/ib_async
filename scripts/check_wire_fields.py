@@ -143,11 +143,7 @@ PAIRINGS: list[Pairing] = [
         },
     ),
     Pairing(ContractDescription, ContractDescription_pb2.ContractDescription),
-    Pairing(
-        IneligibilityReason,
-        IneligibilityReason_pb2.IneligibilityReason,
-        renamed={"id_": "id"},
-    ),
+    Pairing(IneligibilityReason, IneligibilityReason_pb2.IneligibilityReason),
     Pairing(
         Order,
         Order_pb2.Order,

@@ -432,7 +432,7 @@ def test_create_contract_details_populates_sec_id_and_ineligibility_lists():
     assert all([isinstance(tv, TagValue) for tv in details.secIdList])
     assert len(details.ineligibilityReasonList) == 1
     assert isinstance(details.ineligibilityReasonList[0], IneligibilityReason)
-    assert details.ineligibilityReasonList[0].id_ == "REASON_1"
+    assert details.ineligibilityReasonList[0].id == "REASON_1"
     assert details.ineligibilityReasonList[0].description == "Not eligible for trading"
 
 
@@ -559,8 +559,8 @@ def test_contract_data_request_proto_for_chain_sweep_has_no_strike():
 
 
 def test_ineligibility_reason_is_an_immutable_hashable_record():
-    reason = IneligibilityReason(id_="R1", description="Restricted")
+    reason = IneligibilityReason(id="R1", description="Restricted")
     with pytest.raises(dataclasses.FrozenInstanceError):
         reason.description = "changed"  # type: ignore[misc]
     assert not hasattr(reason, "__dict__")
-    assert {reason, IneligibilityReason(id_="R1", description="Restricted")} == {reason}
+    assert {reason, IneligibilityReason(id="R1", description="Restricted")} == {reason}

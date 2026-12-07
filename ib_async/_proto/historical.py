@@ -13,10 +13,10 @@ Wire shape notes:
   route through ``safe_decimal`` (with ``str()`` for doubles so binary
   float imprecision doesn't leak into the Decimal). ``date`` is the
   raw wire string — the wrapper's ``_normalizeDatetime`` parses it.
-* ``RealTimeBarTick`` is the proto wrapper for what the wire historically
-  called RealTimeBars (msgId 50). The wrapper's ``realtimeBar`` method
-  takes positional args ``(reqId, time, open, high, low, close, volume,
-  wap, count)``.
+* ``RealTimeBarTick`` (msgId 50) is one real-time bar. Its converter
+  builds the ``RealTimeBar`` that the wrapper's ``realtimeBar(reqId,
+  bar)`` receives, as ``historicalData(reqId, bar)`` receives its
+  ``BarData``.
 * ``HistoricalTick`` family ``size`` fields are strings; ``time`` is
   int64 (epoch seconds). ``HistoricalTick`` records are
   ``float``-typed, as the Ticker's tick path is (see
@@ -35,7 +35,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
-from decimal import Decimal
 
 from .._pb import (
     CancelContractData_pb2,
@@ -74,6 +73,7 @@ from ..objects import (
     HistoricalTick,
     HistoricalTickBidAsk,
     HistoricalTickLast,
+    RealTimeBar,
     TickAttribBidAsk,
     TickAttribLast,
 )
@@ -115,17 +115,10 @@ class HistoricalDataUpdateArgs:
 
 @dataclass(slots=True, frozen=True)
 class RealtimeBarArgs:
-    """``Wrapper.realtimeBar(reqId, time, open_, high, low, close, volume, wap, count)`` args."""
+    """``Wrapper.realtimeBar(reqId, bar)`` args."""
 
     reqId: int
-    time: int
-    open_: Decimal | None
-    high: Decimal | None
-    low: Decimal | None
-    close: Decimal | None
-    volume: Decimal | None
-    wap: Decimal | None
-    count: int
+    bar: RealTimeBar
 
 
 @dataclass(slots=True, frozen=True)
@@ -258,33 +251,24 @@ def createHistoricalDataUpdateArgs(
 
 
 def createRealtimeBarArgs(
-    proto: RealTimeBarTick_pb2.RealTimeBarTick,
+    proto: RealTimeBarTick_pb2.RealTimeBarTick, tz: tzinfo
 ) -> RealtimeBarArgs:
-    """``Wrapper.realtimeBar(reqId, time, open_, high, low, close, volume, wap, count)`` args.
-
-    OHLC fields route through ``safe_decimal`` to match the
-    Decimal-native ``RealTimeBar`` shape; wrapper signature accepts
-    ``Decimal | None``.
-    """
-    reqId = proto.reqId if proto.HasField("reqId") else 0
-    time_ = int(proto.time) if proto.HasField("time") else 0
-    open_ = safe_decimal(proto.open) if proto.HasField("open") else None
-    high = safe_decimal(proto.high) if proto.HasField("high") else None
-    low = safe_decimal(proto.low) if proto.HasField("low") else None
-    close = safe_decimal(proto.close) if proto.HasField("close") else None
-    volume = safe_decimal(proto.volume) if proto.HasField("volume") else None
-    wap = safe_decimal(proto.WAP) if proto.HasField("WAP") else None
-    count = proto.count if proto.HasField("count") else 0
+    """``Wrapper.realtimeBar(reqId, bar)`` args: the bar as a
+    ``RealTimeBar``, its prices and volume as ``Decimal | None`` and its
+    time (epoch seconds on the wire) in ``tz``, the IB's default time
+    zone."""
     return RealtimeBarArgs(
-        reqId=reqId,
-        time=time_,
-        open_=open_,
-        high=high,
-        low=low,
-        close=close,
-        volume=volume,
-        wap=wap,
-        count=count,
+        reqId=proto.reqId if proto.HasField("reqId") else 0,
+        bar=RealTimeBar(
+            time=_tickTime(proto.time if proto.HasField("time") else 0, tz),
+            open=safe_decimal(proto.open) if proto.HasField("open") else None,
+            high=safe_decimal(proto.high) if proto.HasField("high") else None,
+            low=safe_decimal(proto.low) if proto.HasField("low") else None,
+            close=safe_decimal(proto.close) if proto.HasField("close") else None,
+            volume=safe_decimal(proto.volume) if proto.HasField("volume") else None,
+            wap=safe_decimal(proto.WAP) if proto.HasField("WAP") else None,
+            count=proto.count if proto.HasField("count") else 0,
+        ),
     )
 
 

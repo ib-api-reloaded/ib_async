@@ -550,9 +550,7 @@ class TradingSession(NamedTuple):
 
 @dataclass(slots=True, frozen=True)
 class IneligibilityReason:
-    # ``id_`` (trailing underscore) because ``id`` shadows the Python
-    # builtin.
-    id_: str = ""
+    id: str = ""
     description: str = ""
 
 

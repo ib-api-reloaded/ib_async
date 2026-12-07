@@ -471,7 +471,7 @@ def createContractDetails(
     if proto.ineligibilityReasonList:
         details.ineligibilityReasonList = [
             IneligibilityReason(
-                id_=reason.id if reason.HasField("id") else "",
+                id=reason.id if reason.HasField("id") else "",
                 description=reason.description
                 if reason.HasField("description")
                 else "",

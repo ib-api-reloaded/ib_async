@@ -182,10 +182,11 @@ def test_historical_data_update_round_trip():
 
 
 def test_realtime_bar_empty_proto_yields_none_numerics():
-    args = createRealtimeBarArgs(RealTimeBarTick_pb2.RealTimeBarTick())
-    assert (args.reqId, args.time, args.count) == (0, 0, 0)
-    assert args.open_ is None
-    assert args.wap is None
+    args = createRealtimeBarArgs(RealTimeBarTick_pb2.RealTimeBarTick(), dt.UTC)
+    assert (args.reqId, args.bar.count) == (0, 0)
+    assert args.bar.time == dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
+    assert args.bar.open is None
+    assert args.bar.wap is None
 
 
 def test_realtime_bar_full_round_trip():
@@ -200,11 +201,20 @@ def test_realtime_bar_full_round_trip():
         WAP="150.25",
         count=10,
     )
-    args = createRealtimeBarArgs(proto)
-    assert args.open_ == Decimal(150)
-    assert args.close == Decimal("150.5")
-    assert args.volume == Decimal(1000)
-    assert args.wap == Decimal("150.25")
+    eastern = ZoneInfo("America/New_York")
+    args = createRealtimeBarArgs(proto, eastern)
+    assert args.reqId == 7
+    assert args.bar == ibi.RealTimeBar(
+        time=dt.datetime.fromtimestamp(1700000000, eastern),
+        open=Decimal(150),
+        high=Decimal(151),
+        low=Decimal(149),
+        close=Decimal("150.5"),
+        volume=Decimal(1000),
+        wap=Decimal("150.25"),
+        count=10,
+    )
+    assert args.bar.time.tzinfo is eastern
 
 
 # ---------------------------------------------------------------------------

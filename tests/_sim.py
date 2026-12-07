@@ -484,9 +484,17 @@ class SimulatedTws:
         """Send one real-time bar closing at ``close``."""
         assert ask.reqId is not None
         price = Decimal(str(close))
-        self.wrapper.realtimeBar(
-            ask.reqId, 1700000000, price, price, price, price, Decimal(1), price, 1
+        bar = ibi.RealTimeBar(
+            time=dt.datetime.fromtimestamp(1700000000, self.wrapper.defaultTimezone),
+            open=price,
+            high=price,
+            low=price,
+            close=price,
+            volume=Decimal(1),
+            wap=price,
+            count=1,
         )
+        self.wrapper.realtimeBar(ask.reqId, bar)
 
     def scanRows(self, ask: Ask, rows: int) -> None:
         """Send ``rows`` scanner rows with ranks from 0, then the end message."""

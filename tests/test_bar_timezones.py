@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import ib_async as ibi
+from ib_async._pb import RealTimeBarTick_pb2
 from ib_async._requests import ReqIdKey
 from ib_async._subscriptions import RealTimeBarsSub
 
@@ -18,9 +19,11 @@ def test_realtime_bars_use_configured_default_timezone():
     ib.wrapper.subscriptions.add(RealTimeBarsSub(reqId=1, contract=contract, bars=bars))
 
     timestamp = int(datetime(2025, 10, 20, 15, 0, 5, tzinfo=UTC).timestamp())
-    ib.wrapper.realtimeBar(1, timestamp, 1.0, 2.0, 0.5, 1.5, 10, 1.2, 3)
+    proto = RealTimeBarTick_pb2.RealTimeBarTick(reqId=1, time=timestamp, open=1.0)
+    ib.client.decoder.processProtoBuf(50, proto.SerializeToString())
 
     assert bars[-1].time == datetime(2025, 10, 20, 11, 0, 5, tzinfo=eastern)
+    assert bars[-1].time.tzinfo is eastern
 
 
 def test_historical_data_with_explicit_timezone_uses_default_timezone():

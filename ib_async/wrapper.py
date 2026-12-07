@@ -1568,20 +1568,7 @@ class Wrapper(Generic[EmptyT]):
             return
         self.pendingTickers.add(ticker)
 
-    def realtimeBar(
-        self,
-        reqId: int,
-        time: int,
-        open_: Decimal | None,
-        high: Decimal | None,
-        low: Decimal | None,
-        close: Decimal | None,
-        volume: Decimal | None,
-        wap: Decimal | None,
-        count: int,
-    ):
-        dt = datetime.fromtimestamp(time, self.defaultTimezone)
-        bar = RealTimeBar(dt, open_, high, low, close, volume, wap, count)
+    def realtimeBar(self, reqId: int, bar: RealTimeBar):
         sub = self.subscriptions.get_sub(reqId)
         if not isinstance(sub, RealTimeBarsSub):
             return
