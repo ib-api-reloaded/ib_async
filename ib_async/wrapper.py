@@ -1100,7 +1100,11 @@ class Wrapper(Generic[EmptyT]):
         self.requests.set_result(ReqIdKey(reqId))
 
     def pnl(
-        self, reqId: int, dailyPnL: float, unrealizedPnL: float, realizedPnL: float
+        self,
+        reqId: int,
+        dailyPnL: float | None,
+        unrealizedPnL: float | None,
+        realizedPnL: float | None,
     ):
         sub = self.subscriptions.get_sub(reqId)
         if not isinstance(sub, PnLSub):
@@ -1116,10 +1120,10 @@ class Wrapper(Generic[EmptyT]):
         self,
         reqId: int,
         pos: Decimal | None,
-        dailyPnL: float,
-        unrealizedPnL: float,
-        realizedPnL: float,
-        value: float,
+        dailyPnL: float | None,
+        unrealizedPnL: float | None,
+        realizedPnL: float | None,
+        value: float | None,
     ):
         sub = self.subscriptions.get_sub(reqId)
         if not isinstance(sub, PnLSingleSub):

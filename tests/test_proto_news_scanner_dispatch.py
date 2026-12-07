@@ -8,6 +8,8 @@ side every request goes out as a protobuf frame.
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 import ib_async as ibi
 from ib_async._pb import (
     CancelNewsBulletins_pb2,
@@ -55,6 +57,9 @@ from ib_async._pb_msgids import (
     REQ_WSH_META_DATA,
 )
 from ib_async._requests import ReqIdKey, SingletonKey
+from ib_async._subscriptions import PnLSingleSub, PnLSub
+from ib_async.objects import PnL, PnLSingle
+from ib_async.util import UNSET_DOUBLE
 from tests._helpers import _captureSend, _decodeProtoFrame, _ibAtVersion
 
 # ===========================================================================
@@ -204,6 +209,47 @@ def test_pnl_single_proto_fractional_position_truncates_to_int():
     # No PnLSingleSub registered — wrapper drops, but the dispatch
     # should still decode without raising.
     ib.client.decoder.processProtoBuf(95, proto.SerializeToString())
+
+
+def test_pnl_unset_fields_reach_the_subscription_as_none():
+    """IBKR leaves a P&L field unset when it has no value for it (TWS
+    shows an empty cell). It must reach the user's ``PnL`` as ``None``,
+    the dataclass default, not as a ``0.0`` that reads as no change."""
+    ib = ibi.IB()
+    pnl = PnL(account="DU1", modelCode="")
+    ib.wrapper.subscriptions.add(
+        PnLSub(reqId=7, contract=ibi.contract.Contract(), pnl=pnl, account="DU1")
+    )
+    proto = PnL_pb2.PnL(reqId=7, dailyPnL=UNSET_DOUBLE, unrealizedPnL=-25.0)
+    ib.client.decoder.processProtoBuf(94, proto.SerializeToString())
+    assert pnl.dailyPnL is None
+    assert pnl.unrealizedPnL == -25.0
+    assert pnl.realizedPnL is None
+
+
+def test_pnl_single_unset_fields_reach_the_subscription_as_none():
+    """Same for ``PnLSingle``, e.g. a position whose daily P&L IBKR
+    cannot compute at the moment. A real zero stays zero."""
+    ib = ibi.IB()
+    pnlSingle = PnLSingle(account="DU1", modelCode="", conId=42)
+    ib.wrapper.subscriptions.add(
+        PnLSingleSub(
+            reqId=8,
+            contract=ibi.contract.Contract(),
+            pnlSingle=pnlSingle,
+            account="DU1",
+            conId=42,
+        )
+    )
+    proto = PnLSingle_pb2.PnLSingle(
+        reqId=8, position="100", dailyPnL=UNSET_DOUBLE, unrealizedPnL=0.0, value=1000.0
+    )
+    ib.client.decoder.processProtoBuf(95, proto.SerializeToString())
+    assert pnlSingle.position == Decimal(100)
+    assert pnlSingle.dailyPnL is None
+    assert pnlSingle.unrealizedPnL == 0.0
+    assert pnlSingle.realizedPnL is None
+    assert pnlSingle.value == 1000.0
 
 
 # ===========================================================================

@@ -50,6 +50,15 @@ Version 3.1.0 (Unreleased)
   sends nothing, as IBKR says the requests are kept; 1101 ("data
   lost") sends again only a subscription the connection holds.
   (:issue:`265`, thanks to @jiema)
+* **An unset P&L field read as 0.0.** IBKR leaves a field of a P&L
+  update unset when it has no value for it, for example the daily P&L
+  of a position it cannot compute at the moment (TWS shows an empty
+  cell). The protobuf decoder turned an unset ``dailyPnL``,
+  ``unrealizedPnL``, ``realizedPnL`` or ``value`` of ``PnL`` and
+  ``PnLSingle`` into ``0.0``, which reads as a real zero. Such a field
+  is now ``None``, the default of these dataclasses, as the v3.0
+  None-is-unset sweep lists for these seven fields. Code that adds them
+  up must skip ``None``. (:issue:`268`)
 
 3.0
 ---
