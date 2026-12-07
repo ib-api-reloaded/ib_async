@@ -618,10 +618,10 @@ ib.disconnect()
 
 ```python
 # Synchronous (blocks until complete)
-bars = ib.reqHistoricalData(contract, ...)
+bars = ib.reqHistoricalData(contract, "", "1 D", "1 hour", "TRADES", True)
 
 # Asynchronous (yields to event loop)
-bars = await ib.reqHistoricalDataAsync(contract, ...)
+bars = await ib.reqHistoricalDataAsync(contract, "", "1 D", "1 hour", "TRADES", True)
 ```
 
 **Event Handling**
