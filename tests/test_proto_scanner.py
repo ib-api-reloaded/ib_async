@@ -175,9 +175,18 @@ def test_scanner_parameters_request_proto_serializes_empty():
 # ---------------------------------------------------------------------------
 
 
-def test_pnl_empty_proto_yields_zero_floats():
+def test_pnl_empty_proto_yields_none():
+    """An unset field is ``None``, never a ``0.0`` that reads as a real zero."""
     args = createPnLArgs(PnL_pb2.PnL())
     assert args.reqId == 0
+    assert args.dailyPnL is None
+    assert args.unrealizedPnL is None
+    assert args.realizedPnL is None
+
+
+def test_pnl_real_zero_stays_zero():
+    proto = PnL_pb2.PnL(reqId=42, dailyPnL=0.0, unrealizedPnL=0.0, realizedPnL=0.0)
+    args = createPnLArgs(proto)
     assert args.dailyPnL == 0.0
     assert args.unrealizedPnL == 0.0
     assert args.realizedPnL == 0.0
@@ -222,11 +231,28 @@ def test_cancel_pnl_carries_reqId():
 # ---------------------------------------------------------------------------
 
 
-def test_pnl_single_empty_proto_yields_none_position():
-    """v3.0: position is ``Decimal | None`` end-to-end — unset is ``None``."""
+def test_pnl_single_empty_proto_yields_none():
+    """v3.0: position is ``Decimal | None`` end-to-end — unset is ``None``,
+    and so are the unset P&L and value fields."""
     args = createPnLSingleArgs(PnLSingle_pb2.PnLSingle())
     assert args.reqId == 0
     assert args.pos is None
+    assert args.dailyPnL is None
+    assert args.unrealizedPnL is None
+    assert args.realizedPnL is None
+    assert args.value is None
+
+
+def test_pnl_single_real_zero_stays_zero():
+    proto = PnLSingle_pb2.PnLSingle(
+        reqId=42,
+        position="100",
+        dailyPnL=0.0,
+        unrealizedPnL=0.0,
+        realizedPnL=0.0,
+        value=0.0,
+    )
+    args = createPnLSingleArgs(proto)
     assert args.dailyPnL == 0.0
     assert args.unrealizedPnL == 0.0
     assert args.realizedPnL == 0.0

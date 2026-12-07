@@ -458,9 +458,14 @@ ib.disconnect()
 from ib_async import *
 
 
+def money(value):
+    # None: IBKR has no value for this field right now
+    return "n/a" if value is None else f"${value:.2f}"
+
+
 def onPnL(pnl):
     print(
-        f"P&L Update: Unrealized: ${pnl.unrealizedPnL:.2f}, Realized: ${pnl.realizedPnL:.2f}"
+        f"P&L Update: Unrealized: {money(pnl.unrealizedPnL)}, Realized: {money(pnl.realizedPnL)}"
     )
 
 
@@ -470,7 +475,7 @@ ib.connect("127.0.0.1", 7497, clientId=1)
 # Subscribe to P&L updates
 account = ib.managedAccounts()[0]
 pnl = ib.reqPnL(account)
-pnl.updateEvent += onPnL
+ib.pnlEvent += onPnL
 
 # Keep running to receive updates
 try:
