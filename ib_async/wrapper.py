@@ -1755,7 +1755,7 @@ class Wrapper(Generic[EmptyT]):
         self,
         reqId: int,
         tickType: int,
-        price: float,
+        price: float | None,
         size: float,
         attrib: TickAttrib | None = None,
     ):
@@ -1768,6 +1768,11 @@ class Wrapper(Generic[EmptyT]):
             # still emits a handful of ticks for ~1-2 seconds after the
             # cancel lands.
             self._logger.debug(f"priceSizeTick: Unknown reqId: {reqId}")
+            return
+
+        if price is None:
+            # IBKR sent no price: the tick has nothing to show. A price of
+            # 0 would read as a real one.
             return
 
         # The flags of the last price tick; without ``attrib`` the Ticker
@@ -1944,7 +1949,7 @@ class Wrapper(Generic[EmptyT]):
         reqId: int,
         tickType: int,
         time: int,
-        price: float,
+        price: float | None,
         size: float,
         tickAttribLast: TickAttribLast,
         exchange,
@@ -1954,6 +1959,10 @@ class Wrapper(Generic[EmptyT]):
         if not ticker:
             # Stray tick after :meth:`IB.cancelTickByTickData`.
             self._logger.debug(f"tickByTickAllLast: Unknown reqId: {reqId}")
+            return
+
+        if price is None:
+            # IBKR sent no price: a price of 0 would read as a trade at 0.
             return
 
         shownPrice: float | EmptyT = price
@@ -2086,9 +2095,11 @@ class Wrapper(Generic[EmptyT]):
                 f"tickString with tickType {tickType}: malformed value: {value!r}"
             )
 
-    def tickGeneric(self, reqId: int, tickType: int, value: float):
+    def tickGeneric(self, reqId: int, tickType: int, value: float | None):
         ticker = self._get_ticker(reqId)
-        if not ticker:
+        if not ticker or value is None:
+            # Without a value the tick has nothing to show; 0 would read as
+            # a real value, and as "not halted" for the halted ticks.
             return
 
         try:
@@ -2127,13 +2138,19 @@ class Wrapper(Generic[EmptyT]):
         self.pendingTickers.add(ticker)
 
     def tickReqParams(
-        self, reqId: int, minTick: float, bboExchange: str, snapshotPermissions: int
+        self,
+        reqId: int,
+        minTick: float | None,
+        bboExchange: str,
+        snapshotPermissions: int,
     ):
         ticker = self._get_ticker(reqId)
         if not ticker:
             return
 
-        ticker.minTick = minTick
+        # None: IBKR sent no min tick, and the Ticker keeps the one it has.
+        if minTick is not None:
+            ticker.minTick = minTick
         ticker.bboExchange = bboExchange
         ticker.snapshotPermissions = snapshotPermissions
 

@@ -14,10 +14,8 @@ Wire-shape notes:
   ``ContractDetails(contract=..., marketName=...)`` since the wrapper
   takes ``ContractDetails``. The wire ``comboKey`` field maps to the
   wrapper's ``legsStr`` argument.
-* ``PnLSingle.position`` is wire ``string`` (Decimal precision) but the
-  wrapper expects ``pos: int``. Coercion is via
-  ``int(safe_decimal(...) or 0)`` — fractional / nan / empty values
-  collapse to ``0`` rather than raise.
+* ``PnLSingle.position`` is a wire ``string`` and becomes a ``Decimal``,
+  or None when unset. An unset P&L amount is None too.
 * ``ScannerSubscription`` send-side mirrors the full ~21-field domain
   dataclass plus both wire map fields:
   ``scannerSubscriptionFilterOptions`` (the documented per-instrument

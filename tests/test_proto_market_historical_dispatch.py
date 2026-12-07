@@ -43,7 +43,9 @@ from ib_async._pb import (
     RerouteMarketDataRequest_pb2,
     TickByTickData_pb2,
     TickByTickRequest_pb2,
+    TickGeneric_pb2,
     TickPrice_pb2,
+    TickReqParams_pb2,
     TickSize_pb2,
 )
 from ib_async._pb_msgids import (
@@ -61,6 +63,7 @@ from ib_async._pb_msgids import (
 )
 from ib_async._requests import ReqIdKey
 from ib_async._subscriptions import MktDataSub
+from ib_async.util import UNSET_DOUBLE
 from tests._helpers import _captureSend, _decodeProtoFrame, _ibAtVersion
 
 
@@ -88,6 +91,67 @@ def test_tick_price_proto_updates_ticker_bid():
     ib.client.decoder.processProtoBuf(1, proto.SerializeToString())
     assert ticker.bid == 150.25
     assert ticker.bidSize == 100.0
+
+
+def test_tick_price_proto_without_a_price_shows_nothing():
+    """IBKR's unset double is cleared to an absent price; the tick then has
+    nothing to show, and the Ticker keeps its values instead of a 0."""
+    ib = _ibAtVersion(226)
+    ticker = _seedTicker(ib, 7)
+    proto = TickPrice_pb2.TickPrice(reqId=7, tickType=1, price=150.25, size="100")
+    ib.client.decoder.processProtoBuf(1, proto.SerializeToString())
+    for tickType in (1, 4, 9):  # bid, last, close
+        proto = TickPrice_pb2.TickPrice(
+            reqId=7, tickType=tickType, price=UNSET_DOUBLE, size="100"
+        )
+        ib.client.decoder.processProtoBuf(1, proto.SerializeToString())
+    assert ticker.bid == 150.25
+    assert ticker.last is None
+    assert ticker.close is None
+
+
+def test_tick_generic_proto_without_a_value_is_not_halted_or_zero():
+    """An unset halted value must never read as "not halted", and an unset
+    index future premium never as a premium of 0."""
+    ib = _ibAtVersion(226)
+    ticker = _seedTicker(ib, 7)
+    for tickType in (49, 31):  # halted, index future premium
+        proto = TickGeneric_pb2.TickGeneric(
+            reqId=7, tickType=tickType, value=UNSET_DOUBLE
+        )
+        ib.client.decoder.processProtoBuf(45, proto.SerializeToString())
+    assert ticker.halted is None
+    assert ticker.indexFuturePremium is None
+
+    proto = TickGeneric_pb2.TickGeneric(reqId=7, tickType=49, value=0.0)
+    ib.client.decoder.processProtoBuf(45, proto.SerializeToString())
+    assert ticker.halted is ibi.HaltedStatus.NOT_HALTED
+
+
+def test_tick_req_params_proto_without_a_min_tick_keeps_the_ticker_value():
+    ib = _ibAtVersion(226)
+    ticker = _seedTicker(ib, 7)
+    proto = TickReqParams_pb2.TickReqParams(reqId=7, bboExchange="ARCA")
+    ib.client.decoder.processProtoBuf(81, proto.SerializeToString())
+    assert ticker.minTick is None
+    assert ticker.bboExchange == "ARCA"
+
+    proto = TickReqParams_pb2.TickReqParams(reqId=7, minTick="0.01")
+    ib.client.decoder.processProtoBuf(81, proto.SerializeToString())
+    assert ticker.minTick == 0.01
+
+
+def test_tick_by_tick_last_without_a_price_is_not_a_trade_at_zero():
+    ib = _ibAtVersion(226)
+    ticker = _seedTicker(ib, 7)
+    proto = TickByTickData_pb2.TickByTickData(reqId=7, tickType=1)
+    inner = proto.historicalTickLast
+    inner.time = 1700000000
+    inner.price = UNSET_DOUBLE
+    inner.size = "100"
+    ib.client.decoder.processProtoBuf(99, proto.SerializeToString())
+    assert ticker.last is None
+    assert ticker.tickByTicks == []
 
 
 def test_tick_size_proto_updates_ticker_volume():

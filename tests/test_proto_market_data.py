@@ -83,11 +83,11 @@ from tests._sim import SimulatedTws
 # ---------------------------------------------------------------------------
 
 
-def test_tick_price_empty_proto_is_zero_args():
+def test_tick_price_empty_proto_has_no_price():
     args = createPriceSizeTickArgs(TickPrice_pb2.TickPrice())
     assert args.reqId == 0
     assert args.tickType == 0
-    assert args.price == 0.0
+    assert args.price is None
     assert args.size == 0.0
 
 
@@ -158,6 +158,11 @@ def test_tick_size_round_trip():
     assert args.size == 500.0
 
 
+def test_tick_generic_empty_value_is_none():
+    args = createTickGenericArgs(TickGeneric_pb2.TickGeneric(reqId=7, tickType=49))
+    assert args.value is None
+
+
 def test_tick_generic_round_trip():
     proto = TickGeneric_pb2.TickGeneric(reqId=7, tickType=23, value=42.5)
     args = createTickGenericArgs(proto)
@@ -190,7 +195,7 @@ def test_tick_string_round_trip():
 def test_tick_req_params_empty():
     args = createTickReqParamsArgs(TickReqParams_pb2.TickReqParams())
     assert args.reqId == 0
-    assert args.minTick == 0.0
+    assert args.minTick is None
     assert args.bboExchange == ""
     assert args.snapshotPermissions == 0
 

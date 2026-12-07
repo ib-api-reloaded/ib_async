@@ -36,6 +36,12 @@ Version 3.1.0 (Unreleased)
 
 **Fixed**
 
+* **A market data tick without a value read as 0.** A price tick, a
+  generic tick, a tick-by-tick trade or a min tick that IBKR sent
+  without its value became ``0``: a halted tick then read as "not
+  halted", a bid, last or close as a price of 0, and a trade as one at 0.
+  Such a tick is now skipped, and the ``Ticker`` keeps what it has.
+  (:issue:`268`)
 * **Account summary subscriptions piled up until TWS refused them with
   322.** IBKR keeps sending an account summary until it is cancelled
   and allows two at a time. ib_async never cancelled one: every

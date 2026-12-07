@@ -72,7 +72,7 @@ from ..objects import (
 )
 from ..util import UNSET_INTEGER
 from .contracts import createContractProto
-from .safe import fill_tag_value_map, wire_size_to_float
+from .safe import fill_tag_value_map, safe_decimal, wire_size_to_float
 
 # Slotted-frozen dataclass return shapes for converters. Each one names
 # the wrapper method whose positional arguments it carries and exposes
@@ -90,7 +90,7 @@ class PriceSizeTickArgs:
 
     reqId: int
     tickType: int
-    price: float
+    price: float | None
     size: float
     attrib: TickAttrib
 
@@ -110,7 +110,7 @@ class TickGenericArgs:
 
     reqId: int
     tickType: int
-    value: float
+    value: float | None
 
 
 @dataclass(slots=True, frozen=True)
@@ -127,7 +127,7 @@ class TickReqParamsArgs:
     """``Wrapper.tickReqParams(reqId, minTick, bboExchange, snapshotPermissions)`` args."""
 
     reqId: int
-    minTick: float
+    minTick: float | None
     bboExchange: str
     snapshotPermissions: int
 
@@ -203,7 +203,7 @@ class TickByTickAllLastArgs:
     reqId: int
     tickType: int
     time: int
-    price: float
+    price: float | None
     size: float
     tickAttribLast: TickAttribLast
     exchange: str
@@ -265,7 +265,7 @@ def createPriceSizeTickArgs(proto: TickPrice_pb2.TickPrice) -> PriceSizeTickArgs
     """
     reqId = proto.reqId if proto.HasField("reqId") else 0
     tickType = proto.tickType if proto.HasField("tickType") else 0
-    price = float(proto.price) if proto.HasField("price") else 0.0
+    price = float(proto.price) if proto.HasField("price") else None
     size = wire_size_to_float(proto.size) if proto.HasField("size") else 0.0
     attrMask = proto.attrMask if proto.HasField("attrMask") else 0
     attrib = decodeTickAttribFromMask(attrMask)
@@ -293,7 +293,7 @@ def createTickGenericArgs(
     """``Wrapper.tickGeneric(reqId, tickType, value)`` args."""
     reqId = proto.reqId if proto.HasField("reqId") else 0
     tickType = proto.tickType if proto.HasField("tickType") else 0
-    value = float(proto.value) if proto.HasField("value") else 0.0
+    value = float(proto.value) if proto.HasField("value") else None
     return TickGenericArgs(reqId=reqId, tickType=tickType, value=value)
 
 
@@ -315,13 +315,14 @@ def createTickReqParamsArgs(
 ) -> TickReqParamsArgs:
     """``Wrapper.tickReqParams(reqId, minTick, bboExchange, snapshotPermissions)`` args.
 
-    Wire ``minTick`` is a string (Decimal precision); we coerce to
-    float to match the wrapper signature. The two trailing
-    ``lastPricePrecision`` / ``lastSizePrecision`` strings are dropped
-    — the wrapper has no slots for them today.
+    Wire ``minTick`` is a decimal string; it becomes a float, or None when
+    IBKR sends none. The trailing ``lastPricePrecision`` and
+    ``lastSizePrecision`` strings are dropped: the Ticker has no fields
+    for them.
     """
     reqId = proto.reqId if proto.HasField("reqId") else 0
-    minTick = wire_size_to_float(proto.minTick) if proto.HasField("minTick") else 0.0
+    tick = safe_decimal(proto.minTick) if proto.HasField("minTick") else None
+    minTick = float(tick) if tick is not None else None
     bboExchange = proto.bboExchange if proto.HasField("bboExchange") else ""
     snapshotPermissions = (
         proto.snapshotPermissions if proto.HasField("snapshotPermissions") else 0
@@ -419,7 +420,7 @@ def dispatchTickByTick(proto: TickByTickData_pb2.TickByTickData) -> TickByTickDi
             reqId=reqId,
             tickType=tickType,
             time=inner.time if inner.HasField("time") else 0,
-            price=float(inner.price) if inner.HasField("price") else 0.0,
+            price=float(inner.price) if inner.HasField("price") else None,
             size=wire_size_to_float(inner.size) if inner.HasField("size") else 0.0,
             tickAttribLast=createTickAttribLast(inner.tickAttribLast)
             if inner.HasField("tickAttribLast")
