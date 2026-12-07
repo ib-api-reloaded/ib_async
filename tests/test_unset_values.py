@@ -1,7 +1,7 @@
 """A field holding IBKR's unset value reads as absent.
 
-IBKR's clients send a field they did not set as absent; when one arrives
-holding the unset value for its type (UNSET_INTEGER in a 32-bit field,
+An unset field is absent from a message. When a field arrives holding
+the unset value for its type (UNSET_INTEGER in a 32-bit field,
 UNSET_LONG in a 64-bit one, UNSET_DOUBLE in a double), the decoder clears
 it before any converter runs, so no domain object or wrapper call carries
 the magic number. On the way out, a value equal to UNSET_DOUBLE, also as a

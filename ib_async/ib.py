@@ -2698,9 +2698,9 @@ class IB(Generic[EmptyT]):
             timeout: Seconds to wait for the headlines; on timeout the
                 result is None. 0 waits for as long as it takes.
 
-        Note: users report, with IBKR's own clients too, that the server
-        does not reliably keep to the date range: results can run back
-        from ``startDateTime`` regardless of ``endDateTime``.
+        Note: IBKR's server does not reliably keep to the date range.
+        Results can run back from ``startDateTime`` regardless of
+        ``endDateTime``.
         """
         historicalNewsOptions = _tagValueList(historicalNewsOptions)
         return self._run(

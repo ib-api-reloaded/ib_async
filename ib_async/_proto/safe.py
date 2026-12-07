@@ -143,8 +143,8 @@ def clear_unset_fields(message: Message) -> None:
     that holds IBKR's unset value for its type, and drop such values from
     repeated fields.
 
-    IBKR's clients send an unset field as absent, so a field present with
-    the unset value means the same: after this, the converters' ``HasField``
+    An unset field is absent from a message, and a field present with the
+    unset value means the same. After this, the converters' ``HasField``
     checks give the field's default (None in the domain objects). NaN and
     infinity stay; +Infinity is a value for ``competeAgainstBestOffset``.
     """

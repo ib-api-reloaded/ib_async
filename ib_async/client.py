@@ -579,8 +579,8 @@ class Client:
         if not order.orderType.startswith("VOL"):
             order.volatility = None
 
-        # A server below 228 has no field for these and would drop them.
-        # IBKR's own client refuses the order in the same case.
+        # A server below 228 has no field for these and would drop them, so
+        # the order is refused here instead of sent without them.
         if self._serverVersion < UNIFIED_VERSION_EARLY_SESSION:
             early = [
                 name

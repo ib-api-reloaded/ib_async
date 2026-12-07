@@ -169,8 +169,7 @@ The installer is read, never run. To keep building a pruned pin, point
 applies.
 
 `make twsapi-unpack FROM=<zip or installer> DEST=<dir>` writes the whole
-TWS API to a directory, IBKR's Python, Java and C++ clients included,
-to read how IBKR's own client handles a protocol change.
+TWS API archive to a directory.
 
 `make help` lists every target. `make build` regenerates the bindings
 before building, so the wheel and sdist never depend on what is already
