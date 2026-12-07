@@ -76,6 +76,11 @@ docs = [
     "myst-parser>=4.0.0,<6.0.0",
     # so the API docs resolve util.df()'s return type
     "polars>=2.0.0,<3.0.0",
+    # util's type-checking imports also name pandas (util.pandasDf) and
+    # matplotlib (util.barplot); without them the API docs cannot resolve
+    # any of util's type aliases.
+    "pandas>=2.2.0,<4.0.0",
+    "matplotlib>=3.9.0,<4.0.0",
 ]
 # Running and checking examples/ (`make examples-check`): marimo notebooks,
 # DataFrames and plots.

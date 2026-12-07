@@ -46,7 +46,7 @@ jobs:
           python-version: 3.12
 
       - name: Install uv toolchain
-        uses: astral-sh/setup-uv@v10.3.2
+        uses: astral-sh/setup-uv@v10.4.2
 
       - name: Install dependencies
         run: |

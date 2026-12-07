@@ -32,7 +32,7 @@ jobs:
           python-version: "3.13"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.3.2
+        uses: astral-sh/setup-uv@v10.4.2
 
       - name: Read TWS API version pin
         id: twsapi
@@ -84,7 +84,7 @@ jobs:
           allow-prereleases: true
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.3.2
+        uses: astral-sh/setup-uv@v10.4.2
 
       - name: Download the protobuf bindings from the protos job
         uses: actions/download-artifact@v8
@@ -141,7 +141,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.3.2
+        uses: astral-sh/setup-uv@v10.4.2
 
       - name: Read TWS API version pin
         id: twsapi
