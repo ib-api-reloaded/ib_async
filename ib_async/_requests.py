@@ -620,6 +620,7 @@ class RequestRegistry:
     # -- tables: singletons and composites --------------------------------
     currentTime: RequestTable[datetime, Never] = field(init=False, repr=False)
     currentTimeInMillis: RequestTable[int, Never] = field(init=False, repr=False)
+    nextValidId: RequestTable[OrderId, Never] = field(init=False, repr=False)
     accountValues: RequestTable[None, Never] = field(init=False, repr=False)
     openOrders: RequestTable[list[Trade], Trade] = field(init=False, repr=False)
     completedOrders: RequestTable[list[Trade], Trade] = field(init=False, repr=False)
@@ -701,6 +702,7 @@ class RequestRegistry:
     def __post_init__(self) -> None:
         self.currentTime = RequestTable(self)
         self.currentTimeInMillis = RequestTable(self)
+        self.nextValidId = RequestTable(self)
         self.accountValues = RequestTable(self, refused=refusedAsNone)
         self.openOrders = RequestTable(self, answered=asRows)
         self.completedOrders = RequestTable(self, answered=asRows)

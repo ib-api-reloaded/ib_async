@@ -982,6 +982,9 @@ class Wrapper(Generic[EmptyT]):
         # the request ids are updated from TWS.
         if reqId > 0:
             self.ib.client.updateReqId(reqId)
+        # Answers IB.reqIdsAsync. The nextValidId TWS sends unasked at
+        # connect finds no request open and settles nothing.
+        self.requests.nextValidId.finish(SingletonKey("nextValidId"), reqId)
 
     def managedAccounts(self, accountsList: str) -> None:
         self.accounts = [a for a in accountsList.split(",") if a]

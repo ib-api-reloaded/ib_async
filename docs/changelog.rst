@@ -34,6 +34,14 @@ Version 3.2.0 (Unreleased)
   resubscriptions under a new reqId (after notice 1101 or a bust
   event), and ``runtimeState().subscriptions.newsBulletins`` shows the
   news bulletin subscription.
+* ``IB.reqIds()`` and ``IB.reqIdsAsync()`` ask TWS for its next valid
+  order id and return an order id reserved for this client: at least
+  TWS's answer, and never given to another order or request of the
+  session, since order ids and request ids share one sequence. Before,
+  an application could send ``Client.reqIds`` but not read its answer,
+  which only raised the sequence. IBKR answers through ``nextValidId``,
+  which has no request id, so the request ends only with an answer, a
+  disconnect or a timeout, as ``reqCurrentTime`` does.
 * ``ib_async.ids``: ``ReqId``, ``OrderId``, ``PermId``, ``ConId``,
   ``ClientId`` and ``ExecId`` name the ids the API passes around, and
   signatures and fields use them (``IB.streams() -> dict[ReqId,

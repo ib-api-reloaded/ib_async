@@ -6,12 +6,14 @@ symbolSamples / smartComponents / marketRule / familyCodes / receiveFA
 / replaceFAEnd on the receive side, plus the per-msgId gating for the
 matching send methods.
 
-The new public method ``IB.reqCurrentTimeInMillisAsync`` is exercised
-end-to-end: open the singleton waiter, fire the proto receive handler,
-verify the future settles with the millisecond timestamp.
+``IB.reqIdsAsync`` is exercised end-to-end: it sends one REQ_IDS frame,
+and the proto nextValidId answer raises the client's id sequence, from
+which the order id it returns is reserved.
 """
 
 from __future__ import annotations
+
+import asyncio
 
 import ib_async as ibi
 from ib_async._pb import (
@@ -102,12 +104,66 @@ def test_ids_and_verify_requests_go_out_as_protobuf() -> None:
 # ===========================================================================
 
 
-def test_next_valid_id_proto_does_not_raise() -> None:
-    """``Wrapper.nextValidId`` is a stub on this client (the framework
-    snoops on the binary equivalent during connect). Smoke-test only."""
+def test_an_unasked_next_valid_id_raises_the_request_ids_and_settles_nothing() -> None:
+    """TWS sends nextValidId unasked at connect. No request is open, so
+    it only raises the client's request id sequence."""
     ib = ibi.IB()
     proto = NextValidId_pb2.NextValidId(orderId=42)
     ib.client.decoder.processProtoBuf(9, proto.SerializeToString())
+    assert ib.client._reqIdSeq == 42
+    assert len(ib.wrapper.requests) == 0
+
+
+def _readyAt(nextId: int) -> tuple[ibi.IB[None], list[bytes]]:
+    """A connected, API-ready IB whose id sequence is at ``nextId``, and
+    the frames it sends."""
+    ib = _ibAtVersion(226)
+    ib.client._apiReady = True
+    ib.client._reqIdSeq = nextId
+    return ib, _captureSend(ib)
+
+
+def _answerNextValidId(ib: ibi.IB[None], orderId: int) -> None:
+    proto = NextValidId_pb2.NextValidId(orderId=orderId)
+    ib.client.decoder.processProtoBuf(9, proto.SerializeToString())
+
+
+async def test_req_ids_sends_one_request_and_reserves_tws_next_id() -> None:
+    ib, sent = _readyAt(1)
+    task = asyncio.ensure_future(ib.reqIdsAsync())
+    await asyncio.sleep(0)
+
+    [(msgId, _body)] = [_decodeProtoFrame(frame) for frame in sent]
+    assert msgId == REQ_IDS
+    assert not task.done()
+
+    _answerNextValidId(ib, 5001)
+    assert await task == 5001
+    # The id is reserved: the next order or request gets the one after.
+    assert ib.client.getReqId() == 5002
+    assert len(ib.wrapper.requests) == 0
+
+
+async def test_req_ids_never_answers_an_id_the_session_has_used() -> None:
+    """Requests take ids from the sequence orders use, so the sequence is
+    often past TWS's next valid order id; the answer comes from the
+    sequence, not below it."""
+    ib, _sent = _readyAt(6000)
+    task = asyncio.ensure_future(ib.reqIdsAsync())
+    await asyncio.sleep(0)
+    _answerNextValidId(ib, 5001)
+    assert await task == 6000
+    assert ib.client.getReqId() == 6001
+
+
+async def test_concurrent_req_ids_share_one_request_and_get_their_own_ids() -> None:
+    ib, sent = _readyAt(1)
+    first = asyncio.ensure_future(ib.reqIdsAsync())
+    second = asyncio.ensure_future(ib.reqIdsAsync())
+    await asyncio.sleep(0)
+    assert len(sent) == 1
+    _answerNextValidId(ib, 700)
+    assert sorted(await asyncio.gather(first, second)) == [700, 701]
 
 
 def test_current_time_proto_settles_singleton() -> None:

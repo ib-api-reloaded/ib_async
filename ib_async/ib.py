@@ -335,8 +335,9 @@ class IB(Generic[EmptyT]):
           Note: This timeout is not used for the ``*Async`` methods.
           A request on a request id ends when IBKR answers or refuses it.
           The following requests have no request id, so no error can end
-          them: :meth:`reqCurrentTime`, :meth:`reqAccountUpdates`,
-          :meth:`reqOpenOrders`, :meth:`reqAllOpenOrders`,
+          them: :meth:`reqCurrentTime`, :meth:`reqIds`,
+          :meth:`reqAccountUpdates`, :meth:`reqOpenOrders`,
+          :meth:`reqAllOpenOrders`,
           :meth:`reqCompletedOrders`, :meth:`reqPositions`,
           :meth:`reqMktDepthExchanges`, :meth:`reqScannerParameters`,
           :meth:`reqNewsProviders`, :meth:`reqCurrentTimeInMillisAsync`
@@ -1502,6 +1503,24 @@ class IB(Generic[EmptyT]):
         This method is blocking.
         """
         return self._run(self.reqCurrentTimeAsync())
+
+    def reqIds(self) -> OrderId:
+        """
+        Ask TWS for its next valid order id and reserve an order id for
+        this client from it.
+
+        TWS answers with the lowest order id it accepts from this client
+        now, after any ids it has bound itself. The answer raises this
+        client's id sequence, which order ids and request ids share, to
+        at least that id, and the id returned is taken from the sequence:
+        at least TWS's answer, and never given to another order or
+        request of this session. Each call reserves a new id, as
+        ``client.getReqId()`` does. :meth:`placeOrder` assigns ids itself,
+        so this is for an application that keeps its own order ids.
+
+        This method is blocking.
+        """
+        return self._run(self.reqIdsAsync())
 
     def reqAccountUpdates(self, account: str = "") -> None:
         """
@@ -3194,6 +3213,19 @@ class IB(Generic[EmptyT]):
             SingletonKey("currentTime"),
             self.client.reqCurrentTime,
         )
+
+    async def reqIdsAsync(self) -> OrderId:
+        """Async sibling of :meth:`reqIds`."""
+        # IBKR ignores reqIds' numIds argument (deprecated in the TWS API).
+        await self._startSingletonRequest(
+            self.wrapper.requests.nextValidId,
+            SingletonKey("nextValidId"),
+            lambda: self.client.reqIds(1),
+        )
+        # Wrapper.nextValidId has raised the id sequence to TWS's answer.
+        # Order ids and request ids share that sequence, so the id comes
+        # from it: one no other order or request of this session gets.
+        return self.client.getReqId()
 
     def reqCurrentTimeInMillisAsync(self) -> Awaitable[int]:
         """Return the IB server clock in milliseconds since the Unix epoch."""

@@ -132,6 +132,7 @@ FIXED_REQUESTS: dict[str, Callable[[ibi.IB], Started]] = {
     "reqAutoOpenOrders": lambda ib: ib.reqAutoOpenOrders(True),
     "reqGlobalCancel": lambda ib: ib.reqGlobalCancel(),
     "reqCurrentTime": lambda ib: ib.reqCurrentTimeAsync(),
+    "reqIds": lambda ib: ib.reqIdsAsync(),
     "reqCurrentTimeInMillis": lambda ib: ib.reqCurrentTimeInMillisAsync(),
     "reqMarketDataType": lambda ib: ib.reqMarketDataType(3),
     "reqMarketRule": lambda ib: ib.reqMarketRuleAsync(26),
