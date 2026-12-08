@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 from ib_async._requests import (
     CompositeKey,
     ReqIdKey,
+    RequestKey,
     RequestRegistry,
     SingletonKey,
     WhatIfKey,
@@ -277,6 +278,15 @@ def _parseDividends(value: str) -> Dividends:
 
 def _dividendAmount(text: str) -> float | None:
     return float(text.replace(",", "")) if text else None
+
+
+@dataclass(frozen=True, slots=True)
+class _ShortDated:
+    """A ``formatDate=3`` bar waiting for its date: the wire string,
+    which has no year, and the bar it dates."""
+
+    date: str
+    bar: BarData
 
 
 class RequestError(Exception):
@@ -720,6 +730,10 @@ class Wrapper(Generic[EmptyT]):
     mktDepth, real-time bars, historical bars with keepUpToDate, scanner,
     PnL. See :mod:`ib_async._subscriptions`."""
 
+    _undated: dict[RequestKey, list[_ShortDated]] = field(init=False)
+    """The ``formatDate=3`` bars of each historical request that its end
+    message has not dated yet, in arrival order."""
+
     _logger: logging.Logger = field(
         default_factory=lambda: logging.getLogger("ib_async.wrapper")
     )
@@ -765,6 +779,7 @@ class Wrapper(Generic[EmptyT]):
         self._timeout = 0
         self.requests = RequestRegistry(tally=self.tally)
         self.subscriptions = SubscriptionRegistry(self, tally=self.tally)
+        self._undated = {}
         # Cache the bound method on the hot per-tick path so each tick
         # handler does ``self._get_ticker(reqId)`` (one C-level dict.get
         # via the bound-method's __self__) instead of
@@ -1601,43 +1616,73 @@ class Wrapper(Generic[EmptyT]):
         self.ib.barUpdateEvent.emit(bars, True)
         bars.updateEvent.emit(bars, True)
 
-    def historicalData(self, reqId: ReqId, bar: BarData) -> None:
+    def historicalData(self, reqId: ReqId, date: str, bar: BarData) -> None:
         key = ReqIdKey(reqId)
         if key not in self.requests:
             return
 
         # ``formatDate=3`` omits the year (``MMdd HH:MM:SS <tz>``), so a
-        # bar cannot be dated on its own. Keep the wire string and date
-        # the whole ascending run in ``historicalDataEnd``: the
+        # bar cannot be dated on its own. Its date stays the default and
+        # ``historicalDataEnd`` dates the whole ascending run: the
         # ``HistoricalData`` message carries only ``reqId`` and bars, and
         # IBKR's response bounds arrive in ``HistoricalDataEnd``.
-        if not (isinstance(bar.date, str) and isIBShortDatetime(bar.date)):
-            bar.date = self._normalizeDatetime(parseIBDatetime(bar.date))  # type: ignore[arg-type]
+        short = isIBShortDatetime(date)
+        if not short:
+            bar.date = self._normalizeDatetime(parseIBDatetime(date))
 
         # The bars of a request, or the refill of bars already answered.
         refills = self.requests.refills
-        if key in refills:
-            refills.append(key, bar)
-        else:
-            self.requests.historicalData.append(key, bar)
+        historical = self.requests.historicalData
+        if (refill := refills.get(key)) is not None:
+            if refills.append(key, bar) and short:
+                self._noteUndated(key, refill.future, _ShortDated(date, bar))
+        elif (req := historical.get(key)) is not None:
+            if historical.append(key, bar) and short:
+                self._noteUndated(key, req.future, _ShortDated(date, bar))
+
+    def _noteUndated(
+        self,
+        key: RequestKey,
+        future: asyncio.Future[list[BarData]] | asyncio.Future[list[BarData] | None],
+        shortDated: _ShortDated,
+    ) -> None:
+        """Hold a ``formatDate=3`` bar of the request for ``key`` until its
+        end message dates it.
+
+        The request's end drops what is still held, however it ends:
+        answered, refused, failed, withdrawn or abandoned."""
+        undated = self._undated.get(key)
+        if undated is None:
+            run: list[_ShortDated] = []
+            self._undated[key] = undated = run
+            future.add_done_callback(lambda _: self._dropUndated(key, run))
+        undated.append(shortDated)
+
+    def _dropUndated(self, key: RequestKey, undated: list[_ShortDated]) -> None:
+        """Drop ``undated`` from ``key``, unless the key holds another run
+        by now."""
+        if self._undated.get(key) is undated:
+            del self._undated[key]
 
     def historicalDataEnd(self, reqId: ReqId, _start: str, _end: str) -> None:
         key = ReqIdKey(reqId)
+        # Dropped however the end is handled, so an owed or refused answer
+        # leaves nothing behind.
+        undated = self._undated.pop(key, [])
         refills = self.requests.refills
-        if (refill := refills.get(key)) is not None:
-            self._dateShortBars(refill.container, _start, _end)
+        if refills.get(key) is not None:
+            self._dateShortBars(undated, _start, _end)
             refills.finishRows(key)
             return
 
         historical = self.requests.historicalData
-        req = historical.get(key)
-        if req is not None:
-            self._dateShortBars(req.container, _start, _end)
+        if historical.get(key) is not None:
+            self._dateShortBars(undated, _start, _end)
 
         historical.finishRows(key)
 
     def _dateShortBars(
-        self, bars: list[BarData], startDateStr: str, endDateStr: str
+        self, undated: list[_ShortDated], startDateStr: str, endDateStr: str
     ) -> None:
         """Stamp years onto the ``formatDate=3`` bars held for a request.
 
@@ -1648,21 +1693,7 @@ class Wrapper(Generic[EmptyT]):
         request that ends at or near now and is still better than
         dropping the whole dataset.
         """
-        # ``formatDate`` is a per-request wire setting, so a dataset is
-        # either all short or none of it is: probing the first bar keeps
-        # every other format at O(1) here rather than re-walking a
-        # multi-thousand-bar series that was already dated on arrival.
-        if not bars or not isinstance(getattr(bars[0], "date", None), str):
-            return
-
-        pending = [
-            bar
-            for bar in bars
-            if isinstance(bar, BarData)
-            and isinstance(bar.date, str)
-            and isIBShortDatetime(bar.date)
-        ]
-        if not pending:
+        if not undated:
             return
 
         start = self._parseResponseBound(startDateStr)
@@ -1674,12 +1705,10 @@ class Wrapper(Generic[EmptyT]):
             )
 
         dates = parseIBShortDatetimes(
-            [bar.date for bar in pending],  # type: ignore[misc]
-            start=start,
-            end=end,
+            [shortDated.date for shortDated in undated], start=start, end=end
         )
-        for bar, date in zip(pending, dates, strict=True):
-            bar.date = self._normalizeDatetime(date)
+        for shortDated, date in zip(undated, dates, strict=True):
+            shortDated.bar.date = self._normalizeDatetime(date)
 
     @staticmethod
     def _parseResponseBound(s: str) -> datetime | None:
@@ -1697,7 +1726,7 @@ class Wrapper(Generic[EmptyT]):
             # malformed text, unknown time zone, out-of-range epoch
             return None
 
-    def historicalDataUpdate(self, reqId: ReqId, bar: BarData) -> None:
+    def historicalDataUpdate(self, reqId: ReqId, date: str, bar: BarData) -> None:
         sub = self.subscriptions.get_sub(reqId)
         if not isinstance(sub, HistoricalBarsSub):
             return
@@ -1705,24 +1734,24 @@ class Wrapper(Generic[EmptyT]):
         if not bars:
             return
 
-        lastDate = bars[-1].date
-        if isinstance(lastDate, str):
+        if self._undated.get(ReqIdKey(sub.reqId)):
             # The historical run this subscription extends is still
             # awaiting ``historicalDataEnd`` to date its ``formatDate=3``
             # bars, so there is nothing to order this update against yet.
             return
 
-        if isinstance(bar.date, str) and isIBShortDatetime(bar.date):
+        lastDate = bars[-1].date
+        if isIBShortDatetime(date):
             # A live update carries no response bounds at all, but the
             # bars already dated for this subscription do: an update sits
             # on or just past the last one.
-            [date] = parseIBShortDatetimes(
-                [bar.date],
+            [dated] = parseIBShortDatetimes(
+                [date],
                 start=lastDate if isinstance(lastDate, datetime) else None,
             )
-            bar.date = self._normalizeDatetime(date)
+            bar.date = self._normalizeDatetime(dated)
         else:
-            bar.date = self._normalizeDatetime(parseIBDatetime(bar.date))  # type: ignore[arg-type]
+            bar.date = self._normalizeDatetime(parseIBDatetime(date))
 
         if bar.date < lastDate:
             return
@@ -2740,6 +2769,8 @@ class Wrapper(Generic[EmptyT]):
         newReqId = client.getReqId()
         self.subscriptions.move(sub, newReqId)
         sub._beforeResubscribe()
+        # The cleared bars are refilled under the new reqId.
+        self._undated.pop(oldKey, None)
         moved = self.requests.move(oldKey, ReqIdKey(newReqId))
         if moved is None and isinstance(sub, HistoricalBarsSub):
             # The bars were answered: a request nobody awaits collects the

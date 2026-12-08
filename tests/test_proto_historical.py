@@ -75,6 +75,7 @@ from ib_async._proto.historical import (
     createRealTimeBarsRequestProto,
 )
 from ib_async.objects import TickAttribBidAsk, TickAttribLast
+from ib_async.util import EPOCH
 
 # ---------------------------------------------------------------------------
 # BarData / HistoricalDataBar
@@ -82,7 +83,10 @@ from ib_async.objects import TickAttribBidAsk, TickAttribLast
 
 
 def test_bar_data_empty_proto_yields_all_none_numerics() -> None:
-    bar = createBarData(HistoricalDataBar_pb2.HistoricalDataBar())
+    wire = createBarData(HistoricalDataBar_pb2.HistoricalDataBar())
+    assert wire.date == ""
+    bar = wire.bar
+    assert bar.date == EPOCH
     assert bar.open is None
     assert bar.high is None
     assert bar.low is None
@@ -96,7 +100,7 @@ def test_bar_data_garbage_volume_string_yields_none() -> None:
     proto = HistoricalDataBar_pb2.HistoricalDataBar(
         open=150.0, high=151.0, low=149.0, close=150.5, volume="abc", WAP="garbage"
     )
-    bar = createBarData(proto)
+    bar = createBarData(proto).bar
     assert bar.open == Decimal(150)
     assert bar.volume is None
     assert bar.average is None
@@ -106,6 +110,7 @@ def test_bar_data_full_round_trip_through_str_routing() -> None:
     """Wire ``open=0.1`` (double) routes through ``str()`` so Decimal
     representation is "0.1" not the 17-digit float-imprecision form."""
     proto = HistoricalDataBar_pb2.HistoricalDataBar(
+        date="0714 09:30:00 US/Eastern",
         open=0.1,
         high=0.2,
         low=0.05,
@@ -114,7 +119,11 @@ def test_bar_data_full_round_trip_through_str_routing() -> None:
         WAP="0.125",
         barCount=42,
     )
-    bar = createBarData(proto)
+    wire = createBarData(proto)
+    # The wire date comes beside the bar; the bar's date stays the default.
+    assert wire.date == "0714 09:30:00 US/Eastern"
+    bar = wire.bar
+    assert bar.date == EPOCH
     assert bar.open == Decimal("0.1")
     assert bar.average == Decimal("0.125")
     assert bar.volume == Decimal(1000)
@@ -141,8 +150,9 @@ def test_iter_historical_data_bars_round_trip() -> None:
     args = createHistoricalDataBars(proto)
     assert args.reqId == 7
     assert len(args.bars) == 2
-    assert args.bars[0].open == Decimal(150)
-    assert args.bars[1].close == Decimal(152)
+    assert [wire.date for wire in args.bars] == ["20260509", "20260510"]
+    assert args.bars[0].bar.open == Decimal(150)
+    assert args.bars[1].bar.close == Decimal(152)
 
 
 def test_historical_data_end_empty_proto() -> None:
@@ -163,17 +173,20 @@ def test_historical_data_update_empty_proto() -> None:
         HistoricalDataUpdate_pb2.HistoricalDataUpdate()
     )
     assert args.reqId == -1
-    assert args.bar.open is None
+    assert args.bar.date == ""
+    assert args.bar.bar.open is None
 
 
 def test_historical_data_update_round_trip() -> None:
     proto = HistoricalDataUpdate_pb2.HistoricalDataUpdate(reqId=7)
+    proto.historicalDataBar.date = "20260509 10:00:00 UTC"
     proto.historicalDataBar.open = 150.25
     proto.historicalDataBar.barCount = 5
     args = createHistoricalDataUpdateArgs(proto)
     assert args.reqId == 7
-    assert args.bar.open == Decimal("150.25")
-    assert args.bar.barCount == 5
+    assert args.bar.date == "20260509 10:00:00 UTC"
+    assert args.bar.bar.open == Decimal("150.25")
+    assert args.bar.bar.barCount == 5
 
 
 # ---------------------------------------------------------------------------

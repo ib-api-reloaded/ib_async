@@ -45,11 +45,11 @@ def execution(ib: ibi.IB, s: str) -> datetime:
 
 def bar(ib: ibi.IB, s: str) -> datetime:
     ib.wrapper.requests.historicalData.open(ReqIdKey(1))
-    # The decoder delivers the date as the wire text.
+    # The decoder delivers the date as the wire text beside the bar.
     received = createBarData(HistoricalDataBar_pb2.HistoricalDataBar(date=s))
-    ib.wrapper.historicalData(1, received)
-    assert isinstance(received.date, datetime)
-    return received.date
+    ib.wrapper.historicalData(1, received.date, received.bar)
+    assert isinstance(received.bar.date, datetime)
+    return received.bar.date
 
 
 def headTimestamp(ib: ibi.IB, s: str) -> datetime:

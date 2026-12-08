@@ -12,10 +12,11 @@ Wire shape notes:
   ``volume`` and ``WAP`` are wire ``string`` (Decimal-precision). Both
   route through ``safe_decimal`` (with ``str()`` for doubles so binary
   float imprecision doesn't leak into the Decimal). ``date`` is the
-  raw wire string — the wrapper's ``_normalizeDatetime`` parses it.
+  raw wire string. The converter returns it beside the bar in a
+  ``WireBar``, and the wrapper parses it into ``BarData.date``.
 * ``RealTimeBarTick`` (msgId 50) is one real-time bar. Its converter
   builds the ``RealTimeBar`` that the wrapper's ``realtimeBar(reqId,
-  bar)`` receives, as ``historicalData(reqId, bar)`` receives its
+  bar)`` receives, as ``historicalData(reqId, date, bar)`` receives its
   ``BarData``.
 * ``HistoricalTick`` family ``size`` fields are strings; ``time`` is
   int64 (epoch seconds). ``HistoricalTick`` records are
@@ -90,11 +91,21 @@ from .safe import fill_tag_value_map, safe_decimal, wire_size_to_float
 
 
 @dataclass(slots=True, frozen=True)
+class WireBar:
+    """A historical bar as the wire delivers it: the bar, its date left
+    at the default, and the wire date string ("" if absent). The
+    wrapper parses the string into ``bar.date``."""
+
+    date: str
+    bar: BarData
+
+
+@dataclass(slots=True, frozen=True)
 class HistoricalDataBars:
-    """``Wrapper.historicalData(reqId, bar)`` — batched per-reqId bars."""
+    """``Wrapper.historicalData(reqId, date, bar)`` — batched per-reqId bars."""
 
     reqId: int
-    bars: list[BarData]
+    bars: list[WireBar]
 
 
 @dataclass(slots=True, frozen=True)
@@ -108,10 +119,10 @@ class HistoricalDataEndArgs:
 
 @dataclass(slots=True, frozen=True)
 class HistoricalDataUpdateArgs:
-    """``Wrapper.historicalDataUpdate(reqId, bar)`` args."""
+    """``Wrapper.historicalDataUpdate(reqId, date, bar)`` args."""
 
     reqId: int
-    bar: BarData
+    bar: WireBar
 
 
 @dataclass(slots=True, frozen=True)
@@ -181,22 +192,26 @@ class HistoricalTicksLastArgs:
 # ---------------------------------------------------------------------------
 
 
-def createBarData(proto: HistoricalDataBar_pb2.HistoricalDataBar) -> BarData:
-    """Decode a HistoricalDataBar proto into the v3.0 Decimal-native ``BarData``.
+def createBarData(proto: HistoricalDataBar_pb2.HistoricalDataBar) -> WireBar:
+    """Decode a HistoricalDataBar proto into the v3.0 Decimal-native
+    ``BarData`` and its wire date string.
 
     Doubles are routed through ``str()`` before ``safe_decimal`` so
     fractional values like ``0.1`` round-trip cleanly. Wire-string
-    ``volume`` / ``WAP`` route through ``safe_decimal`` directly.
+    ``volume`` / ``WAP`` route through ``safe_decimal`` directly. The
+    bar keeps its default date; the wrapper sets it from the string.
     """
-    return BarData(
-        date=proto.date if proto.HasField("date") else "",  # type: ignore[arg-type]
-        open=safe_decimal(proto.open) if proto.HasField("open") else None,
-        high=safe_decimal(proto.high) if proto.HasField("high") else None,
-        low=safe_decimal(proto.low) if proto.HasField("low") else None,
-        close=safe_decimal(proto.close) if proto.HasField("close") else None,
-        volume=safe_decimal(proto.volume) if proto.HasField("volume") else None,
-        average=safe_decimal(proto.WAP) if proto.HasField("WAP") else None,
-        barCount=proto.barCount if proto.HasField("barCount") else 0,
+    return WireBar(
+        date=proto.date if proto.HasField("date") else "",
+        bar=BarData(
+            open=safe_decimal(proto.open) if proto.HasField("open") else None,
+            high=safe_decimal(proto.high) if proto.HasField("high") else None,
+            low=safe_decimal(proto.low) if proto.HasField("low") else None,
+            close=safe_decimal(proto.close) if proto.HasField("close") else None,
+            volume=safe_decimal(proto.volume) if proto.HasField("volume") else None,
+            average=safe_decimal(proto.WAP) if proto.HasField("WAP") else None,
+            barCount=proto.barCount if proto.HasField("barCount") else 0,
+        ),
     )
 
 
@@ -210,7 +225,7 @@ def createHistoricalDataBars(
 ) -> HistoricalDataBars:
     """Decode a HistoricalData proto into ``HistoricalDataBars(reqId, bars)``.
 
-    The wrapper's ``historicalData(reqId, bar)`` takes one bar; the
+    The wrapper's ``historicalData(reqId, date, bar)`` takes one bar; the
     message delivers all bars in a single repeated field. Caller
     iterates and dispatches.
     """
@@ -237,12 +252,12 @@ def createHistoricalDataEndArgs(
 def createHistoricalDataUpdateArgs(
     proto: HistoricalDataUpdate_pb2.HistoricalDataUpdate,
 ) -> HistoricalDataUpdateArgs:
-    """``Wrapper.historicalDataUpdate(reqId, bar)`` args."""
+    """``Wrapper.historicalDataUpdate(reqId, date, bar)`` args."""
     reqId = proto.reqId if proto.HasField("reqId") else -1
     if proto.HasField("historicalDataBar"):
         bar = createBarData(proto.historicalDataBar)
     else:
-        bar = BarData()
+        bar = WireBar(date="", bar=BarData())
     return HistoricalDataUpdateArgs(reqId=reqId, bar=bar)
 
 

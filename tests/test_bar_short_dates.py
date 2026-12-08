@@ -23,8 +23,14 @@ from ib_async._pb import (
 )
 from ib_async._requests import ReqIdKey
 from ib_async._subscriptions import HistoricalBarsSub
-from ib_async.util import isIBShortDatetime, parseIBDatetime, parseIBShortDatetimes
-from tests._helpers import wireBar
+from ib_async.util import (
+    EPOCH,
+    getLoop,
+    isIBShortDatetime,
+    parseIBDatetime,
+    parseIBShortDatetimes,
+)
+from ib_async.wrapper import _ShortDated
 
 EASTERN = ZoneInfo("US/Eastern")
 HISTORICAL_DATA, HISTORICAL_DATA_END = 17, 108
@@ -174,7 +180,7 @@ def test_short_bars_are_dated_at_end_of_dataset() -> None:
     future = _openBarRequest(ib)
 
     for date in ("0714 09:30:00 US/Eastern", "0714 10:00:00 US/Eastern"):
-        ib.wrapper.historicalData(1, wireBar(date))
+        ib.wrapper.historicalData(1, date, ibi.BarData())
 
     ib.wrapper.historicalDataEnd(
         1, "20250714 08:59:54 US/Eastern", "20250715 08:59:54 US/Eastern"
@@ -193,7 +199,7 @@ def test_short_bars_without_response_bounds_fall_back_to_now() -> None:
     future = _openBarRequest(ib)
 
     now = datetime.now(EASTERN)
-    ib.wrapper.historicalData(1, wireBar(now.strftime("%m%d 10:00:00 UTC")))
+    ib.wrapper.historicalData(1, now.strftime("%m%d 10:00:00 UTC"), ibi.BarData())
     ib.wrapper.historicalDataEnd(1, "", "")
 
     (bar,) = future.result()
@@ -207,7 +213,7 @@ def test_full_bars_still_date_on_arrival() -> None:
     ib = ibi.IB(defaults=ibi.IBDefaults(timezone=EASTERN))
     _openBarRequest(ib)
 
-    ib.wrapper.historicalData(1, wireBar("20250714 09:30:00 US/Eastern"))
+    ib.wrapper.historicalData(1, "20250714 09:30:00 US/Eastern", ibi.BarData())
 
     req = ib.wrapper.requests.historicalData.get(ReqIdKey(1))
     assert req is not None
@@ -224,7 +230,7 @@ def test_short_bar_update_is_dated_against_the_previous_bar() -> None:
     )
     bars.append(ibi.BarData(date=datetime(2024, 12, 31, 23, 30, tzinfo=EASTERN)))
 
-    ib.wrapper.historicalDataUpdate(1, wireBar("0101 00:30:00 US/Eastern"))
+    ib.wrapper.historicalDataUpdate(1, "0101 00:30:00 US/Eastern", ibi.BarData())
 
     assert bars[-1].date == datetime(2025, 1, 1, 0, 30, tzinfo=EASTERN)
 
@@ -239,11 +245,60 @@ def test_short_bar_update_before_the_dataset_is_dated_is_dropped() -> None:
     ib.wrapper.subscriptions.add(
         HistoricalBarsSub(reqId=1, contract=contract, bars=bars)
     )
-    bars.append(wireBar("0714 09:30:00 US/Eastern"))
+    ib.wrapper.requests.historicalData.open(ReqIdKey(1), container=bars)
+    ib.wrapper.historicalData(1, "0714 09:30:00 US/Eastern", ibi.BarData())
 
-    ib.wrapper.historicalDataUpdate(1, wireBar("0714 10:00:00 US/Eastern"))
+    ib.wrapper.historicalDataUpdate(1, "0714 10:00:00 US/Eastern", ibi.BarData())
 
     assert len(bars) == 1
+
+
+def test_short_bars_hold_a_date_until_the_end_dates_them() -> None:
+    """A short bar's date is never its wire string: it keeps the default
+    until the end message dates the run."""
+    ib = ibi.IB(defaults=ibi.IBDefaults(timezone=EASTERN))
+    future = _openBarRequest(ib)
+    first, second = ibi.BarData(), ibi.BarData()
+
+    ib.wrapper.historicalData(1, "0714 09:30:00 US/Eastern", first)
+    ib.wrapper.historicalData(1, "0714 10:00:00 US/Eastern", second)
+
+    assert first.date == second.date == EPOCH
+    assert ib.wrapper._undated[ReqIdKey(1)] == [
+        _ShortDated("0714 09:30:00 US/Eastern", first),
+        _ShortDated("0714 10:00:00 US/Eastern", second),
+    ]
+
+    ib.wrapper.historicalDataEnd(
+        1, "20250714 08:59:54 US/Eastern", "20250715 08:59:54 US/Eastern"
+    )
+
+    assert future.result() == [first, second]
+    assert first.date == datetime(2025, 7, 14, 9, 30, tzinfo=EASTERN)
+    assert second.date == datetime(2025, 7, 14, 10, 0, tzinfo=EASTERN)
+    assert ib.wrapper._undated == {}
+
+
+def test_short_bars_of_a_finished_request_are_not_held() -> None:
+    """A short bar for no live request is not held for dating."""
+    ib = ibi.IB(defaults=ibi.IBDefaults(timezone=EASTERN))
+
+    ib.wrapper.historicalData(1, "0714 09:30:00 US/Eastern", ibi.BarData())
+
+    assert ib.wrapper._undated == {}
+
+
+def test_refused_short_bar_request_drops_its_undated_bars() -> None:
+    """A request refused before its end leaves no bars held for dating."""
+    ib = ibi.IB(defaults=ibi.IBDefaults(timezone=EASTERN))
+    future = _openBarRequest(ib)
+    ib.wrapper.historicalData(1, "0714 09:30:00 US/Eastern", ibi.BarData())
+
+    ib.wrapper.error(1, 162, "Historical Market Data Service error message", "")
+    getLoop().run_until_complete(asyncio.sleep(0))
+
+    assert future.done()
+    assert ib.wrapper._undated == {}
 
 
 # -- decoder layer ------------------------------------------------------------

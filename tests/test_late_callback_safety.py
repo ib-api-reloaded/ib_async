@@ -19,7 +19,6 @@ from ib_async.contract import ContractDetails
 from ib_async.objects import BarData, HistoricalTick
 from ib_async.order import Order, OrderState
 from ib_async.util import EPOCH
-from tests._helpers import wireBar
 
 
 def test_completed_order_after_end_is_noop() -> None:
@@ -60,17 +59,14 @@ def test_historical_data_after_end_is_noop() -> None:
 
     # Stray bar — must not raise.
 
-    bar = wireBar(
-        "20251020 15:00:00",
-        BarData(
-            open=Decimal(1),
-            high=Decimal(2),
-            low=Decimal(0),
-            close=Decimal(1),
-            volume=Decimal(10),
-        ),
+    bar = BarData(
+        open=Decimal(1),
+        high=Decimal(2),
+        low=Decimal(0),
+        close=Decimal(1),
+        volume=Decimal(10),
     )
-    ib.wrapper.historicalData(7, bar)
+    ib.wrapper.historicalData(7, "20251020 15:00:00", bar)
 
 
 def test_contract_details_after_end_is_noop() -> None:

@@ -790,8 +790,8 @@ class Decoder(Generic[EmptyT]):
 
     def _protoHistoricalData(self, proto: HistoricalDataProto) -> None:
         a = _converters.historical.createHistoricalDataBars(proto)
-        for bar in a.bars:
-            self.wrapper.historicalData(a.reqId, bar)
+        for wire in a.bars:
+            self.wrapper.historicalData(a.reqId, wire.date, wire.bar)
 
     def _protoHistoricalDataEnd(self, proto: HistoricalDataEndProto) -> None:
         a = _converters.historical.createHistoricalDataEndArgs(proto)
@@ -799,7 +799,7 @@ class Decoder(Generic[EmptyT]):
 
     def _protoHistoricalDataUpdate(self, proto: HistoricalDataUpdateProto) -> None:
         a = _converters.historical.createHistoricalDataUpdateArgs(proto)
-        self.wrapper.historicalDataUpdate(a.reqId, a.bar)
+        self.wrapper.historicalDataUpdate(a.reqId, a.bar.date, a.bar.bar)
 
     def _protoRealtimeBar(self, proto: RealTimeBarTickProto) -> None:
         a = _converters.historical.createRealtimeBarArgs(

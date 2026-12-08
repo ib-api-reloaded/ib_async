@@ -51,6 +51,16 @@ Version 3.2.0 (Unreleased)
   ``Decimal``). ``Ticker.tickbars`` and ``TickBars`` take a count of any
   integer type with ``__index__``, such as numpy's.
 
+**Changed (breaking)**
+
+* ``Wrapper.historicalData(reqId, date, bar)`` and
+  ``Wrapper.historicalDataUpdate(reqId, date, bar)`` take IBKR's date
+  string beside the bar, which they date, so ``BarData.date`` only ever
+  holds a date or datetime. Bars in the short format (``formatDate=3``)
+  hold the default date until the end of the answer dates them, as they
+  held IBKR's string before. Only a ``Wrapper`` subclass that overrides
+  or calls these methods is affected.
+
 **Internal**
 
 * Each subscription requests itself, as it cancels itself, so a first

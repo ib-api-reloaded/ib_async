@@ -26,7 +26,6 @@ from hypothesis import strategies as st
 import ib_async as ibi
 from ib_async.datarequests import HistoricalTicksData
 from ib_async.util import getLoop
-from tests._helpers import wireBar
 from tests._property import examples
 from tests._sim import CONTRACT, Ask, SimulatedTws
 
@@ -36,16 +35,13 @@ MINUTE = 60
 prices = st.decimals(Decimal(1), Decimal(500), places=2)
 
 
-def bar(epoch: int, close: Decimal) -> ibi.BarData:
-    return wireBar(
-        str(epoch),
-        ibi.BarData(
-            open=close,
-            high=close,
-            low=close,
-            close=close,
-            volume=Decimal(10),
-        ),
+def bar(close: Decimal) -> ibi.BarData:
+    return ibi.BarData(
+        open=close,
+        high=close,
+        low=close,
+        close=close,
+        volume=Decimal(10),
     )
 
 
@@ -114,8 +110,8 @@ def test_keep_up_to_date_bars_match_model(
             epoch = last + MINUTE
         else:
             epoch = last - MINUTE
-        update = bar(epoch, close)
-        tws.barUpdate(ask, update)
+        update = bar(close)
+        tws.barUpdate(ask, str(epoch), update)
         if kind == "earlier":
             continue  # An update before the last bar is ignored.
         updated = row(update)

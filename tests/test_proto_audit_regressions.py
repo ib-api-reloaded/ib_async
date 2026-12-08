@@ -2895,29 +2895,26 @@ def test_late_data_after_set_result_does_not_corrupt_user_container() -> None:
     req = ib.wrapper.requests.historicalData.open(ReqIdKey(500))
     container = req.container
     bar1 = BarData(
-        # The wire string, as the decoder passes it; BarData.date says date.
-        date="20251020 15:00:00",  # type: ignore[arg-type]
         open=Decimal(1),
         high=Decimal(2),
         low=Decimal(0),
         close=Decimal(1),
         volume=Decimal(10),
     )
-    ib.wrapper.historicalData(500, bar1)
+    ib.wrapper.historicalData(500, "20251020 15:00:00", bar1)
 
     ib.wrapper.historicalDataEnd(500, "", "")
     snapshot_len = len(container)
 
     # Stray late bar — must NOT mutate the user-held container.
     bar2 = BarData(
-        date="20251020 15:01:00",  # type: ignore[arg-type]
         open=Decimal(1),
         high=Decimal(2),
         low=Decimal(0),
         close=Decimal(1),
         volume=Decimal(20),
     )
-    ib.wrapper.historicalData(500, bar2)
+    ib.wrapper.historicalData(500, "20251020 15:01:00", bar2)
 
     assert len(container) == snapshot_len
     assert ReqIdKey(500) not in ib.wrapper.requests

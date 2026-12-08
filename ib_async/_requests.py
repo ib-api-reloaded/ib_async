@@ -534,14 +534,15 @@ class RequestTable(Generic[T, R]):
         mine.add_done_callback(leave)
         return Shared(mine, isNew)
 
-    def append(self, key: RequestKey, row: R) -> None:
+    def append(self, key: RequestKey, row: R) -> bool:
         """Append ``row`` to the request's container. No-op if the
         request is missing or finished, or the row belongs to an
-        abandoned request."""
+        abandoned request. Returns True if the row was appended."""
         req = self._reqs.get(key)
         if self._registry._owing(key) or req is None or not req.live:
-            return
+            return False
         req.container.append(row)
+        return True
 
     def extend(self, key: RequestKey, rows: Sequence[R]) -> None:
         """Extend the request's container with ``rows``.

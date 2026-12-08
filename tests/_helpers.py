@@ -84,19 +84,6 @@ def inject_fill(
     return fill
 
 
-def wireBar(date: str, bar: ibi.BarData | None = None) -> ibi.BarData:
-    """Return ``bar`` (an empty BarData by default) with its date set to
-    the wire string ``date``, as the decoder hands bars to the wrapper.
-
-    The wrapper's historicalData parses the string. BarData.date is
-    annotated as a date or datetime only, so setattr stores the string.
-    """
-    if bar is None:
-        bar = ibi.BarData()
-    setattr(bar, "date", date)
-    return bar
-
-
 def _ibAtVersion(version: int) -> ibi.IB[None]:
     """Construct an ``IB`` pinned to the given server version with the
     client pretend-connected.

@@ -36,7 +36,6 @@ from ib_async._pb.ApiSettingsConfig_pb2 import ApiSettingsConfig
 from ib_async._pb.ConfigResponse_pb2 import ConfigResponse
 from ib_async.objects import EmptyT
 from ib_async.wrapper import Wrapper
-from tests._helpers import wireBar
 
 EXECUTED = dt.datetime(2026, 10, 14, 15, 30, tzinfo=dt.UTC)
 CONTRACT = ibi.Stock("SIM", "SMART", "USD", conId=1)
@@ -354,17 +353,14 @@ class SimulatedTws(Generic[EmptyT]):
         elif ask.kind == "reqHistoricalData":
             assert reqId is not None
             for i in range(rows):
-                bar = wireBar(
-                    str(1700000000 + 60 * i),
-                    ibi.BarData(
-                        open=Decimal(1),
-                        high=Decimal(2),
-                        low=Decimal(1),
-                        close=Decimal(2),
-                        volume=Decimal(10),
-                    ),
+                bar = ibi.BarData(
+                    open=Decimal(1),
+                    high=Decimal(2),
+                    low=Decimal(1),
+                    close=Decimal(2),
+                    volume=Decimal(10),
                 )
-                w.historicalData(reqId, bar)
+                w.historicalData(reqId, str(1700000000 + 60 * i), bar)
             w.historicalDataEnd(reqId, "", "")
         elif ask.kind == "reqPositionsMulti":
             assert reqId is not None
@@ -701,10 +697,11 @@ class SimulatedTws(Generic[EmptyT]):
 
     # -- server side: historical data ----------------------------------------
 
-    def barUpdate(self, ask: Ask, bar: ibi.BarData) -> None:
-        """Send a bar update for a keepUpToDate subscription."""
+    def barUpdate(self, ask: Ask, date: str, bar: ibi.BarData) -> None:
+        """Send a bar update, dated by the wire string ``date``, for a
+        keepUpToDate subscription."""
         assert ask.kind == "reqHistoricalData" and ask.reqId is not None
-        self.wrapper.historicalDataUpdate(ask.reqId, bar)
+        self.wrapper.historicalDataUpdate(ask.reqId, date, bar)
 
     def historicalTicks(
         self, ask: Ask, ticks: list[ibi.HistoricalTick], done: bool

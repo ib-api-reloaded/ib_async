@@ -46,12 +46,13 @@ def settled(answer: Awaitable[T]) -> T:
     return answer.result()
 
 
-def wireBar(close: float) -> ibi.BarData:
-    """A bar as the decoder delivers it: its date is still the wire text,
-    which the wrapper parses."""
-    return createBarData(
-        HistoricalDataBar_pb2.HistoricalDataBar(date=BAR_DATE, close=close)
+def sendBar(ib: ibi.IB, reqId: int, close: float, date: str = BAR_DATE) -> None:
+    """Send a bar as the decoder delivers it: the wire date text beside
+    the bar, which the wrapper parses."""
+    wire = createBarData(
+        HistoricalDataBar_pb2.HistoricalDataBar(date=date, close=close)
     )
+    ib.wrapper.historicalData(reqId, wire.date, wire.bar)
 
 
 def execution(execId: str) -> ibi.Execution:
@@ -129,11 +130,11 @@ async def test_a_bust_event_starts_the_answer_over_under_a_fresh_reqid() -> None
         )
     )
     await asyncio.sleep(0)
-    ib.wrapper.historicalData(500, wireBar(1.0))
+    sendBar(ib, 500, 1.0)
     ib.wrapper.error(500, 10225, "Bust event occurred", "")
     ib.wrapper.error(500, 162, "API historical data query cancelled: 500", "")
     assert not task.done()
-    ib.wrapper.historicalData(501, wireBar(2.0))
+    sendBar(ib, 501, 2.0)
     ib.wrapper.historicalDataEnd(501, "", "")
     bars = await task
     assert [bar.close for bar in bars] == [Decimal(2)]
@@ -153,11 +154,11 @@ async def test_a_bust_event_after_the_answer_refills_the_bars() -> None:
         )
     )
     await asyncio.sleep(0)
-    ib.wrapper.historicalData(500, wireBar(1.0))
+    sendBar(ib, 500, 1.0)
     ib.wrapper.historicalDataEnd(500, "", "")
     bars = await task
     ib.wrapper.error(500, 10225, "Bust event occurred", "")
-    ib.wrapper.historicalData(501, wireBar(3.0))
+    sendBar(ib, 501, 3.0)
     ib.wrapper.historicalDataEnd(501, "", "")
     assert [bar.close for bar in bars] == [Decimal(3)]
 
@@ -347,7 +348,7 @@ async def test_cancelling_bars_being_refilled_ends_the_refill() -> None:
     ib.wrapper.error(500, 10225, "Bust event occurred", "")
     ib.cancelHistoricalData(bars)
     assert len(ib.wrapper.requests) == 0
-    ib.wrapper.historicalData(501, wireBar(9.0))
+    sendBar(ib, 501, 9.0)
     assert list(bars) == []
 
 
@@ -365,10 +366,73 @@ async def test_refilled_bars_are_announced() -> None:
     updates: list[tuple[int, bool]] = []
     bars.updateEvent += lambda b, hasNewBar: updates.append((len(b), hasNewBar))
     ib.wrapper.error(500, 10225, "Bust event occurred", "")
-    ib.wrapper.historicalData(501, wireBar(3.0))
+    sendBar(ib, 501, 3.0)
     ib.wrapper.historicalDataEnd(501, "", "")
     await asyncio.sleep(0)
     assert updates == [(1, True)]
+
+
+async def test_a_bust_event_during_short_bars_dates_only_the_new_run() -> None:
+    """A bust event during a formatDate=3 answer drops the bars held for
+    dating under the old reqId. The run under the new reqId is dated at
+    its end."""
+    ib = connected()
+    contract = ibi.Stock("X", "SMART", "USD")
+    task = asyncio.ensure_future(
+        ib.reqHistoricalDataAsync(
+            contract,
+            "",
+            "1 D",
+            "1 hour",
+            "TRADES",
+            True,
+            formatDate=3,
+            keepUpToDate=True,
+        )
+    )
+    await asyncio.sleep(0)
+    sendBar(ib, 500, 1.0, "0714 09:30:00 UTC")
+    ib.wrapper.error(500, 10225, "Bust event occurred", "")
+    assert ReqIdKey(500) not in ib.wrapper._undated
+    sendBar(ib, 501, 2.0, "0714 10:00:00 UTC")
+    ib.wrapper.historicalDataEnd(501, "20250714 00:00:00 UTC", "20250715 00:00:00 UTC")
+    bars = await task
+    assert [(bar.date, bar.close) for bar in bars] == [
+        (dt.datetime(2025, 7, 14, 10, tzinfo=dt.UTC), Decimal(2))
+    ]
+    assert ib.wrapper._undated == {}
+
+
+async def test_short_bars_refilled_after_a_bust_are_dated_at_the_refill_end() -> None:
+    """Refilled formatDate=3 bars are dated when the refill ends. An update
+    before then has nothing to order itself against and is skipped."""
+    ib = connected()
+    contract = ibi.Stock("X", "SMART", "USD")
+    task = asyncio.ensure_future(
+        ib.reqHistoricalDataAsync(
+            contract,
+            "",
+            "1 D",
+            "1 hour",
+            "TRADES",
+            True,
+            formatDate=3,
+            keepUpToDate=True,
+        )
+    )
+    await asyncio.sleep(0)
+    sendBar(ib, 500, 1.0, "0714 09:30:00 UTC")
+    ib.wrapper.historicalDataEnd(500, "20250714 00:00:00 UTC", "20250715 00:00:00 UTC")
+    bars = await task
+    ib.wrapper.error(500, 10225, "Bust event occurred", "")
+    sendBar(ib, 501, 3.0, "0714 10:00:00 UTC")
+    ib.wrapper.historicalDataUpdate(
+        501, "0714 11:00:00 UTC", ibi.BarData(close=Decimal(4))
+    )
+    assert [bar.close for bar in bars] == [Decimal(3)]
+    ib.wrapper.historicalDataEnd(501, "20250714 00:00:00 UTC", "20250715 00:00:00 UTC")
+    assert [bar.date for bar in bars] == [dt.datetime(2025, 7, 14, 10, tzinfo=dt.UTC)]
+    assert ib.wrapper._undated == {}
 
 
 async def test_a_refused_refill_is_not_announced() -> None:
