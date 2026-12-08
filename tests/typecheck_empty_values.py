@@ -25,6 +25,8 @@ class Missing(Enum):
 def defaultIB() -> None:
     ib = ibi.IB()
     assert_type(ib, ibi.IB[None])
+    assert_type(ib.client, ibi.Client[None])
+    assert_type(ib.client.wrapper, ibi.Wrapper[None])
     ticker = ib.reqMktData(ibi.Stock("A", "SMART", "USD"))
     assert_type(ticker, ibi.Ticker[None])
     assert_type(ticker.bid, float | None)
@@ -39,6 +41,9 @@ def noneIB() -> None:
 def enumIB() -> None:
     ib = ibi.IB(ibi.IBDefaults(emptyPrice=Missing.PRICE, emptySize=Missing.SIZE))
     assert_type(ib, ibi.IB[Missing])
+    # The client carries the IB's EmptyT to its wrapper and decoder.
+    assert_type(ib.client, ibi.Client[Missing])
+    assert_type(ib.client.wrapper, ibi.Wrapper[Missing])
     ticker = ib.reqMktData(ibi.Stock("A", "SMART", "USD"))
     assert_type(ticker.bid, float | Missing | None)
     assert_type(ticker.ticks[0].size, float | Missing)

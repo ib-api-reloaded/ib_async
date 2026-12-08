@@ -560,7 +560,7 @@ class IB(Generic[EmptyT]):
         self.wrapper: Wrapper[EmptyT] = (
             Wrapper(self) if defaults is None else Wrapper(self, defaults=defaults)
         )
-        self.client = Client(self.wrapper, self.wrapper.tally)
+        self.client: Client[EmptyT] = Client(self.wrapper, self.wrapper.tally)
         self.errorEvent += self._onError
         self.client.apiEnd += self.disconnectedEvent
         self._logger = logging.getLogger("ib_async.ib")

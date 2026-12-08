@@ -7,7 +7,7 @@ import logging
 import struct
 import time
 from collections import deque
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Generic
 
 from eventkit import Event
 from google.protobuf.message import Message
@@ -22,7 +22,7 @@ from ._server_versions import (
 )
 from .connection import Connection
 from .decoder import Decoder
-from .objects import ConnectionStats, WshEventData
+from .objects import ConnectionStats, EmptyT, WshEventData
 from .order import OrderCancel
 from .runtime import ConnectionPhase, ConnectionState, Tally, TransportState
 from .util import getLoop, run
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from ._pb.UpdateConfigWarning_pb2 import UpdateConfigWarning
     from .contract import Contract, TagValue
     from .ids import ClientId, ConId, OrderId, ReqId
-    from .objects import EmptyT, ExecutionFilter, ScannerSubscription
+    from .objects import ExecutionFilter, ScannerSubscription
     from .order import Order
     from .wrapper import Wrapper
 
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 _PHASES: tuple[ConnectionPhase, ...] = ("disconnected", "connecting", "connected")
 
 
-class Client:
+class Client(Generic[EmptyT]):
     """
     The TWS API client, built on asyncio.
 

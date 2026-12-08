@@ -58,6 +58,9 @@ if TYPE_CHECKING:
 
 
 _S = TypeVar("_S", bound="Subscription")
+# The client's empty-value type (EmptyT). Requests and cancels do not
+# depend on it, so they take a client of any.
+_E = TypeVar("_E")
 
 
 # --------------------------------------------------------------------------
@@ -66,10 +69,11 @@ _S = TypeVar("_S", bound="Subscription")
 
 
 class _Registered(Protocol):
-    """What a :class:`Subscription` needs from the registry it is in: the
-    client to send its cancel with, and the indexes to leave on close."""
+    """What a :class:`Subscription` needs from the registry it is in: its
+    cancel sent with the registry's client, and the indexes to leave on
+    close."""
 
-    def _cancelClient(self) -> Client | None: ...
+    def _sendCancel(self, sub: Subscription) -> None: ...
 
     def _unregister(self, sub: Subscription) -> None: ...
 
@@ -127,9 +131,7 @@ class Subscription:
         registry = self._registry
         try:
             if send_cancel and registry is not None:
-                client = registry._cancelClient()
-                if client is not None:
-                    self._send_cancel(client)
+                registry._sendCancel(self)
         finally:
             if registry is not None:
                 registry._unregister(self)
@@ -138,7 +140,7 @@ class Subscription:
 
     # ---- subclass protocol ----------------------------------------------
 
-    def _send(self, client: Client) -> None:
+    def _send(self, client: Client[_E]) -> None:
         """Send the type-specific request under ``reqId``: to subscribe,
         and to resubscribe when IBKR stopped serving it. Override per
         subclass."""
@@ -148,7 +150,7 @@ class Subscription:
         """Clear what IBKR's answer to the resubscription replaces.
         Default: nothing, since IBKR sends current values."""
 
-    def _send_cancel(self, client: Client) -> None:
+    def _send_cancel(self, client: Client[_E]) -> None:
         """Send the type-specific cancel message. Override per subclass."""
 
     def _set_done(self) -> None:
@@ -248,7 +250,7 @@ class MktDataSub(Subscription, Generic[EmptyT]):
             return SnapshotStream(self.reqId, self.contract, self.ticker)
         return MarketDataStream(self.reqId, self.contract, self.ticker)
 
-    def _send(self, client: Client) -> None:
+    def _send(self, client: Client[_E]) -> None:
         client.reqMktData(
             self.reqId,
             self.contract,
@@ -258,7 +260,7 @@ class MktDataSub(Subscription, Generic[EmptyT]):
             self.mktDataOptions,
         )
 
-    def _send_cancel(self, client: Client) -> None:
+    def _send_cancel(self, client: Client[_E]) -> None:
         # Snapshots auto-complete on the IB side; cancelling them is a
         # protocol error.
         if not self.snapshot:
@@ -291,7 +293,7 @@ class TickByTickSub(Subscription, Generic[EmptyT]):
     def stream(self) -> TickByTickStream[EmptyT]:
         return TickByTickStream(self.reqId, self.contract, self.ticker, self.tickType)
 
-    def _send(self, client: Client) -> None:
+    def _send(self, client: Client[_E]) -> None:
         client.reqTickByTickData(
             self.reqId,
             self.contract,
@@ -300,7 +302,7 @@ class TickByTickSub(Subscription, Generic[EmptyT]):
             self.ignoreSize,
         )
 
-    def _send_cancel(self, client: Client) -> None:
+    def _send_cancel(self, client: Client[_E]) -> None:
         client.cancelTickByTickData(self.reqId)
 
     def _tickerFields(self) -> frozenset[str]:
@@ -321,7 +323,7 @@ class MktDepthSub(Subscription, Generic[EmptyT]):
     def stream(self) -> MarketDepthStream[EmptyT]:
         return MarketDepthStream(self.reqId, self.contract, self.ticker)
 
-    def _send(self, client: Client) -> None:
+    def _send(self, client: Client[_E]) -> None:
         client.reqMktDepth(
             self.reqId,
             self.contract,
@@ -335,7 +337,7 @@ class MktDepthSub(Subscription, Generic[EmptyT]):
         if self.ticker is not None:
             self.ticker._clearFields(_DEPTH_FIELDS)
 
-    def _send_cancel(self, client: Client) -> None:
+    def _send_cancel(self, client: Client[_E]) -> None:
         client.cancelMktDepth(self.reqId, self.isSmartDepth)
 
     def _tickerFields(self) -> frozenset[str]:
@@ -345,7 +347,7 @@ class MktDepthSub(Subscription, Generic[EmptyT]):
 # ---- bar / scanner family ---------------------------------------------------
 
 
-def sendHistoricalData(client: Client, reqId: int, bars: BarDataList) -> None:
+def sendHistoricalData(client: Client[_E], reqId: int, bars: BarDataList) -> None:
     """Send the historical data request ``bars`` describes, under
     ``reqId``. A request without keepUpToDate has no subscription; with
     it, :class:`HistoricalBarsSub` sends it the same way."""
@@ -372,7 +374,7 @@ class RealTimeBarsSub(Subscription):
     def stream(self) -> RealTimeBarsStream:
         return RealTimeBarsStream(self.reqId, self.contract, self.bars)
 
-    def _send(self, client: Client) -> None:
+    def _send(self, client: Client[_E]) -> None:
         bars = self.bars
         client.reqRealTimeBars(
             self.reqId,
@@ -383,7 +385,7 @@ class RealTimeBarsSub(Subscription):
             bars.realTimeBarsOptions,
         )
 
-    def _send_cancel(self, client: Client) -> None:
+    def _send_cancel(self, client: Client[_E]) -> None:
         client.cancelRealTimeBars(self.reqId)
 
     def _set_done(self) -> None:
@@ -405,7 +407,7 @@ class HistoricalBarsSub(Subscription):
     def stream(self) -> HistoricalBarsStream:
         return HistoricalBarsStream(self.reqId, self.contract, self.bars)
 
-    def _send(self, client: Client) -> None:
+    def _send(self, client: Client[_E]) -> None:
         sendHistoricalData(client, self.reqId, self.bars)
 
     def _beforeResubscribe(self) -> None:
@@ -413,7 +415,7 @@ class HistoricalBarsSub(Subscription):
         if self.bars is not None:
             self.bars.clear()
 
-    def _send_cancel(self, client: Client) -> None:
+    def _send_cancel(self, client: Client[_E]) -> None:
         client.cancelHistoricalData(self.reqId)
 
     def _set_done(self) -> None:
@@ -435,7 +437,7 @@ class ScannerSub(Subscription):
     def stream(self) -> ScannerStream:
         return ScannerStream(self.reqId, self.dataList)
 
-    def _send(self, client: Client) -> None:
+    def _send(self, client: Client[_E]) -> None:
         dataList = self.dataList
         client.reqScannerSubscription(
             self.reqId,
@@ -444,7 +446,7 @@ class ScannerSub(Subscription):
             dataList.scannerSubscriptionFilterOptions,
         )
 
-    def _send_cancel(self, client: Client) -> None:
+    def _send_cancel(self, client: Client[_E]) -> None:
         client.cancelScannerSubscription(self.reqId)
 
     def _movedTo(self, reqId: int) -> None:
@@ -471,10 +473,10 @@ class PnLSub(Subscription):
     def stream(self) -> PnLStream:
         return PnLStream(self.reqId, self.account, self.modelCode, self.pnl)
 
-    def _send(self, client: Client) -> None:
+    def _send(self, client: Client[_E]) -> None:
         client.reqPnL(self.reqId, self.account, self.modelCode)
 
-    def _send_cancel(self, client: Client) -> None:
+    def _send_cancel(self, client: Client[_E]) -> None:
         client.cancelPnL(self.reqId)
 
 
@@ -489,10 +491,10 @@ class AccountSummarySub(Subscription):
     def stream(self) -> AccountSummaryStream:
         return AccountSummaryStream(self.reqId)
 
-    def _send(self, client: Client) -> None:
+    def _send(self, client: Client[_E]) -> None:
         client.reqAccountSummary(self.reqId, "All", self.tags)
 
-    def _send_cancel(self, client: Client) -> None:
+    def _send_cancel(self, client: Client[_E]) -> None:
         client.cancelAccountSummary(self.reqId)
 
 
@@ -510,10 +512,10 @@ class PnLSingleSub(Subscription):
             self.reqId, self.contract, self.account, self.modelCode, self.pnlSingle
         )
 
-    def _send(self, client: Client) -> None:
+    def _send(self, client: Client[_E]) -> None:
         client.reqPnLSingle(self.reqId, self.account, self.modelCode, self.conId)
 
-    def _send_cancel(self, client: Client) -> None:
+    def _send_cancel(self, client: Client[_E]) -> None:
         client.cancelPnLSingle(self.reqId)
 
 
@@ -538,27 +540,27 @@ class SessionRequests:
     # The market data type the user set, or None.
     marketDataType: int | None = None
 
-    def sendAccountUpdates(self, client: Client, account: str) -> None:
+    def sendAccountUpdates(self, client: Client[_E], account: str) -> None:
         client.reqAccountUpdates(True, account)
         self.accountUpdates = account
 
-    def sendPositions(self, client: Client) -> None:
+    def sendPositions(self, client: Client[_E]) -> None:
         client.reqPositions()
         self.positions = True
 
-    def sendNewsBulletins(self, client: Client, allMessages: bool) -> None:
+    def sendNewsBulletins(self, client: Client[_E], allMessages: bool) -> None:
         client.reqNewsBulletins(allMessages)
         self.newsBulletins = allMessages
 
-    def cancelNewsBulletins(self, client: Client) -> None:
+    def cancelNewsBulletins(self, client: Client[_E]) -> None:
         client.cancelNewsBulletins()
         self.newsBulletins = None
 
-    def sendMarketDataType(self, client: Client, marketDataType: int) -> None:
+    def sendMarketDataType(self, client: Client[_E], marketDataType: int) -> None:
         client.reqMarketDataType(marketDataType)
         self.marketDataType = marketDataType
 
-    def resubscribeFramework(self, client: Client) -> None:
+    def resubscribeFramework(self, client: Client[_E]) -> None:
         """Resubscribe to the account updates and positions the session
         subscribed to."""
         if self.accountUpdates is not None:
@@ -566,7 +568,7 @@ class SessionRequests:
         if self.positions:
             self.sendPositions(client)
 
-    def resubscribeUser(self, client: Client) -> None:
+    def resubscribeUser(self, client: Client[_E]) -> None:
         """Re-request the market data type and the news bulletin
         subscription the user set."""
         if self.marketDataType is not None:
@@ -721,10 +723,10 @@ class SubscriptionRegistry(Generic[EmptyT]):
         key = hash(sub.contract)
         return key if self._tickers.get(key) is sub.ticker else None
 
-    def _cancelClient(self) -> Client | None:
-        """The IB client a closing subscription sends its cancel with."""
-
-        return self._wrapper.ib.client if self._wrapper is not None else None
+    def _sendCancel(self, sub: Subscription) -> None:
+        """Send closing ``sub``'s cancel with the IB client."""
+        if self._wrapper is not None:
+            sub._send_cancel(self._wrapper.ib.client)
 
     def _unregister(self, sub: Subscription) -> None:
         """Remove ``sub`` from every index. Called from :meth:`Subscription.close`.
