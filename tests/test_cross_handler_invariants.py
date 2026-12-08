@@ -514,7 +514,7 @@ def test_historical_execution_and_commission_do_not_emit_live_events():
     ib.wrapper.clientId = 0
     contract, trade = _seedPlacedTrade(ib, orderId=60)
     ib.wrapper.permId2Trade[160] = trade
-    ib.wrapper.requests.open(ReqIdKey(600))
+    ib.wrapper.requests.executions.open(ReqIdKey(600))
 
     seen_exec: list[tuple[ibi.Trade, ibi.Fill]] = []
     seen_fill: list[tuple[ibi.Trade, ibi.Fill]] = []
@@ -552,7 +552,7 @@ def test_live_execution_is_emitted_once_when_history_arrives_first():
     ib.wrapper.clientId = 0
     contract, trade = _seedPlacedTrade(ib, orderId=61)
     ib.wrapper.permId2Trade[161] = trade
-    ib.wrapper.requests.open(ReqIdKey(601))
+    ib.wrapper.requests.executions.open(ReqIdKey(601))
 
     seen_exec: list[tuple[ibi.Trade, ibi.Fill]] = []
     seen_fill: list[tuple[ibi.Trade, ibi.Fill]] = []

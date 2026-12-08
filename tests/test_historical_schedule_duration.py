@@ -167,7 +167,7 @@ def test_unanswered_request_times_out_instead_of_hanging(
 
     assert schedule == ibi.HistoricalSchedule()
     ib.client.cancelHistoricalData.assert_called_once_with(300)
-    assert ib.wrapper.requests.get(ReqIdKey(300)) is None
+    assert ib.wrapper.requests.historicalSchedule.get(ReqIdKey(300)) is None
 
 
 async def test_a_cancelled_historical_request_is_cancelled_with_ibkr():

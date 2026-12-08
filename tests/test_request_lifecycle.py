@@ -56,8 +56,8 @@ async def test_late_rows_of_an_abandoned_executions_request_are_history():
 
 async def test_cancel_cancels_every_awaiter_without_noise():
     reg = RequestRegistry()
-    mine = reg.share(SingletonKey("positions")).future
-    req = reg.get(SingletonKey("positions"))
+    mine = reg.positions.share(SingletonKey("positions")).future
+    req = reg.positions.get(SingletonKey("positions"))
     reg.cancel(SingletonKey("positions"))
     assert req is not None and req.future.cancelled() and mine.cancelled()
 

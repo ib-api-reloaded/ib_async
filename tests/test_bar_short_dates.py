@@ -29,7 +29,7 @@ HISTORICAL_DATA, HISTORICAL_DATA_END = 17, 108
 
 
 def _openBarRequest(ib: ibi.IB, reqId: int = 1):
-    req = ib.wrapper.requests.open(ReqIdKey(reqId))
+    req = ib.wrapper.requests.historicalData.open(ReqIdKey(reqId))
     return req.future
 
 
@@ -205,7 +205,7 @@ def test_full_bars_still_date_on_arrival():
 
     ib.wrapper.historicalData(1, ibi.BarData(date="20250714 09:30:00 US/Eastern"))
 
-    req = ib.wrapper.requests.get(ReqIdKey(1))
+    req = ib.wrapper.requests.historicalData.get(ReqIdKey(1))
     assert req is not None
     assert req.container[0].date == datetime(2025, 7, 14, 9, 30, tzinfo=EASTERN)
 

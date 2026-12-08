@@ -14,7 +14,7 @@ from tests._clock import installClock
 def test_historical_news_request_accumulates_list_results():
     ib = ibi.IB()
     req_id = 7
-    req = ib.wrapper.requests.open(ReqIdKey(req_id))
+    req = ib.wrapper.requests.historicalNews.open(ReqIdKey(req_id))
     future = req.future
 
     ib.wrapper.historicalNews(

@@ -20,8 +20,8 @@ pytestmark = pytest.mark.asyncio
 
 async def test_open_orders_concurrent_callers_share_one_answer():
     ib = ibi.IB()
-    s1 = ib.wrapper.requests.share(SingletonKey("openOrders"))
-    s2 = ib.wrapper.requests.share(SingletonKey("openOrders"))
+    s1 = ib.wrapper.requests.openOrders.share(SingletonKey("openOrders"))
+    s2 = ib.wrapper.requests.openOrders.share(SingletonKey("openOrders"))
 
     assert (s1.isNew, s2.isNew) == (True, False)
     f1, f2 = s1.future, s2.future
@@ -42,8 +42,8 @@ async def test_open_orders_concurrent_callers_share_one_answer():
 
 async def test_completed_orders_concurrent_callers_share_one_answer():
     ib = ibi.IB()
-    s1 = ib.wrapper.requests.share(SingletonKey("completedOrders"))
-    s2 = ib.wrapper.requests.share(SingletonKey("completedOrders"))
+    s1 = ib.wrapper.requests.completedOrders.share(SingletonKey("completedOrders"))
+    s2 = ib.wrapper.requests.completedOrders.share(SingletonKey("completedOrders"))
 
     assert (s1.isNew, s2.isNew) == (True, False)
     f1, f2 = s1.future, s2.future
@@ -63,11 +63,11 @@ async def test_completed_orders_concurrent_callers_share_one_answer():
 async def test_a_request_is_sent_again_after_it_settles():
     """After a request settles, the next caller starts a fresh request."""
     ib = ibi.IB()
-    s1 = ib.wrapper.requests.share(SingletonKey("positions"))
+    s1 = ib.wrapper.requests.positions.share(SingletonKey("positions"))
     assert s1.isNew is True
     ib.wrapper.positionEnd()
     await s1.future
 
-    s2 = ib.wrapper.requests.share(SingletonKey("positions"))
+    s2 = ib.wrapper.requests.positions.share(SingletonKey("positions"))
     assert s2.isNew is True
     assert s2.future is not s1.future

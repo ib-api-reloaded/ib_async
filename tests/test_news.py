@@ -46,7 +46,7 @@ def test_tickNews_falls_back_to_request_contract():
 
     ib = IB()
     contract = Stock("MSFT", "SMART", "USD")
-    ib.wrapper.requests.open(ReqIdKey(42), contract=contract)
+    ib.wrapper.requests.contractDetails.open(ReqIdKey(42), contract=contract)
 
     captured: list[ibi.NewsTick] = []
     ib.tickNewsEvent += captured.append

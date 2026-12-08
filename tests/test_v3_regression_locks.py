@@ -16,19 +16,23 @@ import asyncio
 import dataclasses
 import math
 from collections import OrderedDict
+from datetime import datetime
 from decimal import Decimal
 
 import pytest
 
 import ib_async as ibi
-from ib_async._requests import ReqIdKey
+from ib_async._requests import ReqIdKey, RequestRegistry
 from ib_async._server_versions import (
     MIN_SERVER_VER_PROTOBUF,
 )
+from ib_async.contract import ContractDetails
 from ib_async.ibcontroller import Watchdog
 from ib_async.objects import (
     MONETARY_ACCOUNT_VALUE_TAGS,
     AccountValue,
+    HistogramData,
+    HistoricalTick,
     OptionComputation,
 )
 from ib_async.order import Order, OrderState, OrderStateNumeric, finiteDecimal
@@ -341,7 +345,7 @@ def test_tick_option_computation_vega_theta_sentinel_maps_to_none():
     # Pre-register an in-flight request so the wrapper's
     # "reply from calculateImpliedVolatility / calculateOptionPrice"
     # branch fires and we can inspect the produced OptionComputation.
-    request = ib.wrapper.requests.open(ReqIdKey(reqId))
+    request = ib.wrapper.requests.optionComputations.open(ReqIdKey(reqId))
 
     ib.wrapper.tickOptionComputation(
         reqId,
@@ -377,7 +381,7 @@ def test_tick_option_computation_other_sentinels_still_map_to_none():
     """
     ib = ibi.IB()
     reqId = 43
-    request = ib.wrapper.requests.open(ReqIdKey(reqId))
+    request = ib.wrapper.requests.optionComputations.open(ReqIdKey(reqId))
 
     ib.wrapper.tickOptionComputation(
         reqId,
@@ -454,7 +458,7 @@ def test_head_timestamp_zone_info_not_found_surfaces_as_request_error():
     """
     ib = ibi.IB()
     reqId = 77
-    request = ib.wrapper.requests.open(ReqIdKey(reqId))
+    request = ib.wrapper.requests.headTimestamp.open(ReqIdKey(reqId))
 
     # An unknown-timezone wire string — IBKR's ``YYYYmmdd HH:MM:SS Tz``
     # shape with a TZ name not in the host's tzdata.
@@ -472,7 +476,7 @@ def test_head_timestamp_value_error_still_surfaces_as_request_error():
     """
     ib = ibi.IB()
     reqId = 78
-    request = ib.wrapper.requests.open(ReqIdKey(reqId))
+    request = ib.wrapper.requests.headTimestamp.open(ReqIdKey(reqId))
 
     ib.wrapper.headTimestamp(reqId, "not-a-date")
 
@@ -487,7 +491,7 @@ def test_head_timestamp_success_path_resolves_with_datetime():
     """
     ib = ibi.IB()
     reqId = 79
-    request = ib.wrapper.requests.open(ReqIdKey(reqId))
+    request = ib.wrapper.requests.headTimestamp.open(ReqIdKey(reqId))
 
     ib.wrapper.headTimestamp(reqId, "20221125 10:00:00 US/Eastern")
 
@@ -667,6 +671,24 @@ def test_ib_disconnect_no_op_when_already_disconnected():
 # ---------------------------------------------------------------------------
 
 
+def _openToCancel(
+    requests: RequestRegistry, cancel_name: str, key: ReqIdKey
+) -> (
+    asyncio.Future[datetime | None]
+    | asyncio.Future[list[HistogramData]]
+    | asyncio.Future[list[ContractDetails]]
+    | asyncio.Future[list[HistoricalTick]]
+):
+    """Open the in-flight request that IB's ``cancel_name`` cancels."""
+    if cancel_name == "cancelHeadTimeStamp":
+        return requests.headTimestamp.open(key).future
+    if cancel_name == "cancelHistogramData":
+        return requests.histogramData.open(key).future
+    if cancel_name == "cancelContractData":
+        return requests.contractDetails.open(key).future
+    return requests.historicalTicks.open(key).future
+
+
 @pytest.mark.parametrize(
     "cancel_name",
     [
@@ -687,16 +709,16 @@ def test_cancel_async_method_settles_in_flight_future(cancel_name: str):
 
     # Pre-open the in-flight registry entry the cancel must settle.
     reqId = 12345
-    request = ib.wrapper.requests.open(ReqIdKey(reqId))
+    future = _openToCancel(ib.wrapper.requests, cancel_name, ReqIdKey(reqId))
 
     # Stub the wire-side cancel so we don't need a real connection.
     setattr(ib.client, cancel_name, lambda _reqId: None)
 
     getattr(ib, cancel_name)(reqId)
 
-    assert request.future.done()
+    assert future.done()
     with pytest.raises(asyncio.CancelledError):
-        request.future.result()
+        future.result()
     # The registry entry is removed once settled.
     assert ReqIdKey(reqId) not in ib.wrapper.requests
 

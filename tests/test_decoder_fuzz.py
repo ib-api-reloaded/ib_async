@@ -41,7 +41,7 @@ def decoder() -> tuple[ibi.IB, Decoder]:
 
 def assert_valid_frame_decodes(ib: ibi.IB, dec: Decoder) -> None:
     """Check that a current-time frame still answers a current-time request."""
-    req = ib.wrapper.requests.open(SingletonKey("currentTime"))
+    req = ib.wrapper.requests.currentTime.open(SingletonKey("currentTime"))
     frame = CurrentTime_pb2.CurrentTime(currentTime=1700000000)
     dec.processProtoBuf(CURRENT_TIME, frame.SerializeToString())
     assert req.future.done() and not req.future.cancelled()

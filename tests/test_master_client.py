@@ -277,7 +277,7 @@ def test_a_requested_execution_is_not_taken_in_as_live() -> None:
     tws = SimulatedTws(getLoop())
     seen = Seen(tws.ib)
     placed = tws.otherClientOrder(OTHER_CLIENT, 42, ibi.LimitOrder("SELL", 2, 50.0))
-    future = tws.wrapper.requests.open(ReqIdKey(5)).future
+    future = tws.wrapper.requests.executions.open(ReqIdKey(5)).future
     execution = ibi.Execution(
         execId="42.9",
         time=EXECUTED,

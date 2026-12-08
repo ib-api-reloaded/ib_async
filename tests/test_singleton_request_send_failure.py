@@ -42,5 +42,6 @@ def test_concurrent_callers_share_one_send():
     ib.client.reqPositions.assert_called_once()
     # Each caller has a future of its own; one answer settles both.
     assert first is not second
-    ib.wrapper.requests.set_result(SingletonKey("positions"), ["p"])
-    assert first.result() == second.result() == ["p"]
+    answer = [ibi.Position("DU1", ibi.Contract())]
+    ib.wrapper.requests.positions.finish(SingletonKey("positions"), answer)
+    assert first.result() == second.result() == answer

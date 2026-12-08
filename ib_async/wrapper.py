@@ -22,7 +22,6 @@ from ib_async._requests import (
     RequestRegistry,
     SingletonKey,
     WhatIfKey,
-    refusedAsNone,
 )
 from ib_async._subscriptions import (
     AccountSummarySub,
@@ -507,6 +506,16 @@ def _sameExecution(earlier: Fill, fill: Fill) -> bool:
     )
 
 
+def _parseIBTime(s: str) -> datetime:
+    """Parse a time TWS sends, as :func:`~ib_async.util.parseIBDatetime`
+    does. A bare date (``yyyymmdd``) is the start of that day, without a
+    time zone."""
+    parsed = parseIBDatetime(s)
+    if isinstance(parsed, datetime):
+        return parsed
+    return datetime(parsed.year, parsed.month, parsed.day)
+
+
 # Connection-state notifications (TWS "system messages" with reqId=-1):
 #   1100 - "Connectivity between IB and TWS has been lost."
 #   1101 - "Connectivity between IB and TWS has been restored - data lost."
@@ -514,11 +523,11 @@ def _sameExecution(earlier: Fill, fill: Fill) -> bool:
 # These arrive on TWS daily reset boundaries and short network hiccups; they
 # are advisory, not errors. The Watchdog in ``ibcontroller`` reacts to 1100
 # (forces a reconnect) and ``IB._onError`` to 1101 (resubscribes, see
-# Wrapper.restoreAfterDataLoss). Promote them to
-# warnings so the log level reflects their informational nature; the wire
-# path still emits ``errorEvent`` for any subscriber that wants the raw
-# stream. 1300 ("TWS socket port has been reset") stays an error because
-# the connection is actually torn down.
+# Wrapper.restoreAfterDataLoss). Promote them to warnings so the log level
+# reflects their informational nature; the wire path still emits
+# ``errorEvent`` for any subscriber that wants the raw stream. 1300 ("TWS
+# socket port has been reset") stays an error because the connection is
+# actually torn down.
 # 10090 and 10091: part of the requested market data is not subscribed.
 # IBKR still sends the rest, and a snapshot still ends with
 # tickSnapshotEnd.
@@ -863,7 +872,7 @@ class Wrapper(Generic[EmptyT]):
         if sub is not None:
             return sub.contract
 
-        req = self.requests.get(ReqIdKey(reqId))
+        req = self.requests.entry(ReqIdKey(reqId))
         if req is not None:
             return req.contract
         return None
@@ -986,7 +995,7 @@ class Wrapper(Generic[EmptyT]):
     def accountDownloadEnd(self, _account: str) -> None:
         # sent after updateAccountValue and updatePortfolio both finished;
         # the values are in accountValues, and the request answers None
-        self.requests.set_result(SingletonKey("accountValues"), None)
+        self.requests.accountValues.finish(SingletonKey("accountValues"), None)
 
     def accountUpdateMulti(
         self,
@@ -1004,7 +1013,7 @@ class Wrapper(Generic[EmptyT]):
 
     def accountUpdateMultiEnd(self, reqId: ReqId) -> None:
         # The values are in accountValues; the request answers None.
-        self.requests.set_result(ReqIdKey(reqId), None)
+        self.requests.accountUpdatesMulti.finish(ReqIdKey(reqId), None)
 
     def accountSummary(
         self, reqId: ReqId, account: str, tag: str, value: str, currency: str
@@ -1016,7 +1025,7 @@ class Wrapper(Generic[EmptyT]):
 
     def accountSummaryEnd(self, reqId: ReqId) -> None:
         # The values are in acctSummary; the request answers None.
-        self.requests.set_result(ReqIdKey(reqId), None)
+        self.requests.accountSummary.finish(ReqIdKey(reqId), None)
 
     def updatePortfolio(
         self,
@@ -1079,12 +1088,12 @@ class Wrapper(Generic[EmptyT]):
         # Append to a live reqPositionsAsync accumulator if one is in
         # flight; the registry call is a no-op otherwise, so the live
         # position-update event below always fires.
-        self.requests.append(SingletonKey("positions"), position)
+        self.requests.positions.append(SingletonKey("positions"), position)
 
         self.ib.positionEvent.emit(position)
 
     def positionEnd(self) -> None:
-        self.requests.set_result(SingletonKey("positions"))
+        self.requests.positions.finishRows(SingletonKey("positions"))
 
     def positionMulti(
         self,
@@ -1103,10 +1112,10 @@ class Wrapper(Generic[EmptyT]):
             position = Position(
                 account, Contract.recreate(contract), pos, avgCost, modelCode
             )
-            self.requests.append(ReqIdKey(reqId), position)
+            self.requests.positionsMulti.append(ReqIdKey(reqId), position)
 
     def positionMultiEnd(self, reqId: ReqId) -> None:
-        self.requests.set_result(ReqIdKey(reqId))
+        self.requests.positionsMulti.finishRows(ReqIdKey(reqId))
 
     def pnl(
         self,
@@ -1164,7 +1173,7 @@ class Wrapper(Generic[EmptyT]):
             # second reply carries the margins.
             margin = orderState.initMarginChange
             if margin and float(margin) != UNSET_DOUBLE:
-                self.requests.set_result(WhatIfKey(order.orderId), orderState)
+                self.requests.whatIf.finish(WhatIfKey(order.orderId), orderState)
         else:
             key = self.orderKey(order.clientId, order.orderId, order.permId)
             trade = self.trades.get(key)
@@ -1206,7 +1215,7 @@ class Wrapper(Generic[EmptyT]):
             # its caller gave up on it); otherwise this is a live order
             # update arriving outside any request and fires the live event.
             if self.requests.answering(SingletonKey("openOrders")):
-                self.requests.append(SingletonKey("openOrders"), trade)
+                self.requests.openOrders.append(SingletonKey("openOrders"), trade)
             else:
                 self.ib.openOrderEvent.emit(trade)
             self._takeInEarlierFills(trade)
@@ -1217,7 +1226,7 @@ class Wrapper(Generic[EmptyT]):
         self.ib.client.updateReqId(orderId + 1)
 
     def openOrderEnd(self) -> None:
-        self.requests.set_result(SingletonKey("openOrders"))
+        self.requests.openOrders.finishRows(SingletonKey("openOrders"))
 
     def completedOrder(
         self, contract: Contract, order: Order, orderState: OrderState
@@ -1282,11 +1291,11 @@ class Wrapper(Generic[EmptyT]):
         # No-op if the request was already settled (e.g. a stray second
         # wave after completedOrdersEnd already fired), instead of the
         # KeyError the legacy direct-index access used to raise.
-        self.requests.append(SingletonKey("completedOrders"), trade)
+        self.requests.completedOrders.append(SingletonKey("completedOrders"), trade)
         self._takeInEarlierFills(trade)
 
     def completedOrdersEnd(self) -> None:
-        self.requests.set_result(SingletonKey("completedOrders"))
+        self.requests.completedOrders.finishRows(SingletonKey("completedOrders"))
 
     def orderStatus(
         self,
@@ -1458,7 +1467,7 @@ class Wrapper(Generic[EmptyT]):
                 waiting.append(execId)
 
         if not isLive:
-            self.requests.append(ReqIdKey(reqId), fill)
+            self.requests.executions.append(ReqIdKey(reqId), fill)
 
     def _takeInEarlierFills(self, trade: Trade) -> None:
         """Attach the live fills that arrived before ``trade`` existed, and
@@ -1488,7 +1497,7 @@ class Wrapper(Generic[EmptyT]):
                 trade.commissionReportEvent.emit(trade, fill, report)
 
     def execDetailsEnd(self, reqId: ReqId) -> None:
-        self.requests.set_result(ReqIdKey(reqId))
+        self.requests.executions.finishRows(ReqIdKey(reqId))
 
     def _tradeForExecution(self, execution: Execution) -> Trade | None:
         """Find the trade that ``execution`` fills.
@@ -1549,22 +1558,22 @@ class Wrapper(Generic[EmptyT]):
         pass
 
     def contractDetails(self, reqId: ReqId, contractDetails: ContractDetails) -> None:
-        self.requests.append(ReqIdKey(reqId), contractDetails)
+        self.requests.contractDetails.append(ReqIdKey(reqId), contractDetails)
 
     bondContractDetails = contractDetails
 
     def contractDetailsEnd(self, reqId: ReqId) -> None:
-        self.requests.set_result(ReqIdKey(reqId))
+        self.requests.contractDetails.finishRows(ReqIdKey(reqId))
 
     def symbolSamples(
         self, reqId: ReqId, contractDescriptions: list[ContractDescription]
     ) -> None:
-        self.requests.set_result(ReqIdKey(reqId), contractDescriptions)
+        self.requests.matchingSymbols.finish(ReqIdKey(reqId), contractDescriptions)
 
     def marketRule(
         self, marketRuleId: int, priceIncrements: list[PriceIncrement]
     ) -> None:
-        self.requests.set_result(
+        self.requests.marketRule.finish(
             CompositeKey("marketRule", (marketRuleId,)), priceIncrements
         )
 
@@ -1605,15 +1614,27 @@ class Wrapper(Generic[EmptyT]):
         if not (isinstance(bar.date, str) and isIBShortDatetime(bar.date)):
             bar.date = self._normalizeDatetime(parseIBDatetime(bar.date))  # type: ignore[arg-type]
 
-        self.requests.append(key, bar)
+        # The bars of a request, or the refill of bars already answered.
+        refills = self.requests.refills
+        if key in refills:
+            refills.append(key, bar)
+        else:
+            self.requests.historicalData.append(key, bar)
 
     def historicalDataEnd(self, reqId: ReqId, _start: str, _end: str) -> None:
         key = ReqIdKey(reqId)
-        req = self.requests.get(key)
+        refills = self.requests.refills
+        if (refill := refills.get(key)) is not None:
+            self._dateShortBars(refill.container, _start, _end)
+            refills.finishRows(key)
+            return
+
+        historical = self.requests.historicalData
+        req = historical.get(key)
         if req is not None:
             self._dateShortBars(req.container, _start, _end)
 
-        self.requests.set_result(key)
+        historical.finishRows(key)
 
     def _dateShortBars(
         self, bars: list[BarData], startDateStr: str, endDateStr: str
@@ -1671,15 +1692,10 @@ class Wrapper(Generic[EmptyT]):
             return None
 
         try:
-            parsed = parseIBDatetime(s)
+            return _parseIBTime(s)
         except (ValueError, KeyError, OverflowError, OSError, TypeError):
             # malformed text, unknown time zone, out-of-range epoch
             return None
-
-        if isinstance(parsed, datetime):
-            return parsed
-
-        return datetime(parsed.year, parsed.month, parsed.day)
 
     def historicalDataUpdate(self, reqId: ReqId, bar: BarData) -> None:
         sub = self.subscriptions.get_sub(reqId)
@@ -1728,31 +1744,31 @@ class Wrapper(Generic[EmptyT]):
         # as the request's error, so the frame is not silently dropped and
         # the awaiter does not hang.
         try:
-            dt = self._normalizeDatetime(parseIBDatetime(headTimestamp))
-            self.requests.set_result(ReqIdKey(reqId), dt)
+            dt = self._normalizeDatetime(_parseIBTime(headTimestamp))
+            self.requests.headTimestamp.finish(ReqIdKey(reqId), dt)
         except Exception as exc:  # noqa: BLE001 - delivered to the awaiter
             self.requests.set_error(ReqIdKey(reqId), exc)
 
     def historicalTicks(
         self, reqId: ReqId, ticks: list[HistoricalTick], done: bool
     ) -> None:
-        self.requests.extend(ReqIdKey(reqId), ticks)
+        self.requests.historicalTicks.extend(ReqIdKey(reqId), ticks)
         if done:
-            self.requests.set_result(ReqIdKey(reqId))
+            self.requests.historicalTicks.finishRows(ReqIdKey(reqId))
 
     def historicalTicksBidAsk(
         self, reqId: ReqId, ticks: list[HistoricalTickBidAsk], done: bool
     ) -> None:
-        self.requests.extend(ReqIdKey(reqId), ticks)
+        self.requests.historicalTicksBidAsk.extend(ReqIdKey(reqId), ticks)
         if done:
-            self.requests.set_result(ReqIdKey(reqId))
+            self.requests.historicalTicksBidAsk.finishRows(ReqIdKey(reqId))
 
     def historicalTicksLast(
         self, reqId: ReqId, ticks: list[HistoricalTickLast], done: bool
     ) -> None:
-        self.requests.extend(ReqIdKey(reqId), ticks)
+        self.requests.historicalTicksLast.extend(ReqIdKey(reqId), ticks)
         if done:
-            self.requests.set_result(ReqIdKey(reqId))
+            self.requests.historicalTicksLast.finishRows(ReqIdKey(reqId))
 
     # additional wrapper method provided by Client
     def priceSizeTick(
@@ -1935,7 +1951,7 @@ class Wrapper(Generic[EmptyT]):
         self.pendingTickers.add(ticker)
 
     def tickSnapshotEnd(self, reqId: ReqId) -> None:
-        self.requests.set_result(ReqIdKey(reqId))
+        self.requests.snapshots.finish(ReqIdKey(reqId), None)
         # A snapshot's subscription lifecycle ends here: IB auto-completes
         # snapshots, so close it (without a wire cancel — cancelling a
         # snapshot is a protocol error) to drop the one-shot subscription
@@ -2159,12 +2175,12 @@ class Wrapper(Generic[EmptyT]):
         ticker.snapshotPermissions = snapshotPermissions
 
     def smartComponents(self, reqId: ReqId, components: list[SmartComponent]) -> None:
-        self.requests.set_result(ReqIdKey(reqId), components)
+        self.requests.smartComponents.finish(ReqIdKey(reqId), components)
 
     def mktDepthExchanges(
         self, depthMktDataDescriptions: list[DepthMktDataDescription]
     ) -> None:
-        self.requests.set_result(
+        self.requests.mktDepthExchanges.finish(
             SingletonKey("mktDepthExchanges"), depthMktDataDescriptions
         )
 
@@ -2251,9 +2267,9 @@ class Wrapper(Generic[EmptyT]):
 
             setattr(ticker, GREEKS_TICK_MAP[tickType], comp)
             self.pendingTickers.add(ticker)
-        elif ReqIdKey(reqId) in self.requests:
+        elif ReqIdKey(reqId) in self.requests.optionComputations:
             # reply from calculateImpliedVolatility or calculateOptionPrice
-            self.requests.set_result(ReqIdKey(reqId), comp)
+            self.requests.optionComputations.finish(ReqIdKey(reqId), comp)
         else:
             # Neither a live mktData ticker nor an in-flight calc request.
             # Most often a stray late tick after :meth:`IB.cancelMktData`;
@@ -2261,7 +2277,7 @@ class Wrapper(Generic[EmptyT]):
             self._logger.debug(f"tickOptionComputation: Unknown reqId: {reqId}")
 
     def scannerParameters(self, xml: str) -> None:
-        self.requests.set_result(SingletonKey("scannerParams"), xml)
+        self.requests.scannerParams.finish(SingletonKey("scannerParams"), xml)
 
     def scannerData(
         self,
@@ -2278,11 +2294,11 @@ class Wrapper(Generic[EmptyT]):
         # both deliver the same dataList shape, so the rest of the
         # handler is shared.
         sub = self.subscriptions.get_sub(reqId)
-        dataList: ScanDataList | None = None
+        dataList: list[ScanData] | None = None
         if isinstance(sub, ScannerSub):
             dataList = sub.dataList
         else:
-            req = self.requests.get(ReqIdKey(reqId))
+            req = self.requests.scannerData.get(ReqIdKey(reqId))
             if req is not None:
                 dataList = req.container
 
@@ -2296,10 +2312,13 @@ class Wrapper(Generic[EmptyT]):
         # One-shot scanner reqs are tracked in :attr:`requests`; live
         # subscriptions in :attr:`subscriptions`. Only the one-shot path
         # settles a future.
-        req = self.requests.get(ReqIdKey(reqId))
+        scans = self.requests.scannerData
+        dataList: ScanDataList | None
+        req = scans.get(ReqIdKey(reqId))
         if req is not None:
-            dataList = req.container
-            self.requests.set_result(ReqIdKey(reqId))
+            # the ScanDataList the request answers, which holds its rows
+            dataList = None if req.answered is None else req.answered(req.container)
+            scans.finishRows(ReqIdKey(reqId))
         else:
             sub = self.subscriptions.get_sub(reqId)
             dataList = sub.dataList if isinstance(sub, ScannerSub) else None
@@ -2310,7 +2329,7 @@ class Wrapper(Generic[EmptyT]):
 
     def histogramData(self, reqId: ReqId, items: list[HistogramData]) -> None:
         result = [HistogramData(item.price, item.size) for item in items]
-        self.requests.set_result(ReqIdKey(reqId), result)
+        self.requests.histogramData.finish(ReqIdKey(reqId), result)
 
     def securityDefinitionOptionParameter(
         self,
@@ -2325,14 +2344,14 @@ class Wrapper(Generic[EmptyT]):
         chain = OptionChain(
             exchange, underlyingConId, tradingClass, multiplier, expirations, strikes
         )
-        self.requests.append(ReqIdKey(reqId), chain)
+        self.requests.secDefOptParams.append(ReqIdKey(reqId), chain)
 
     def securityDefinitionOptionParameterEnd(self, reqId: ReqId) -> None:
-        self.requests.set_result(ReqIdKey(reqId))
+        self.requests.secDefOptParams.finishRows(ReqIdKey(reqId))
 
     def newsProviders(self, newsProviders: list[NewsProvider]) -> None:
         newsProviders = [NewsProvider(code=p.code, name=p.name) for p in newsProviders]
-        self.requests.set_result(SingletonKey("newsProviders"), newsProviders)
+        self.requests.newsProviders.finish(SingletonKey("newsProviders"), newsProviders)
 
     def tickNews(
         self,
@@ -2365,7 +2384,7 @@ class Wrapper(Generic[EmptyT]):
 
     def newsArticle(self, reqId: ReqId, articleType: int, articleText: str) -> None:
         article = NewsArticle(articleType, articleText)
-        self.requests.set_result(ReqIdKey(reqId), article)
+        self.requests.newsArticle.finish(ReqIdKey(reqId), article)
 
     def historicalNews(
         self, reqId: ReqId, time: str, providerCode: str, articleId: str, headline: str
@@ -2384,10 +2403,10 @@ class Wrapper(Generic[EmptyT]):
         article = HistoricalNews(
             self._normalizeDatetime(dt), providerCode, articleId, headline
         )
-        self.requests.append(ReqIdKey(reqId), article)
+        self.requests.historicalNews.append(ReqIdKey(reqId), article)
 
     def historicalNewsEnd(self, reqId: ReqId, _hasMore: bool) -> None:
-        self.requests.set_result(ReqIdKey(reqId))
+        self.requests.historicalNews.finishRows(ReqIdKey(reqId))
 
     def updateNewsBulletin(
         self, msgId: int, msgType: int, message: str, origExchange: str
@@ -2397,7 +2416,9 @@ class Wrapper(Generic[EmptyT]):
         self.ib.newsBulletinEvent.emit(bulletin)
 
     def receiveFA(self, faDataType: int, faXmlData: str) -> None:
-        self.requests.set_result(CompositeKey("requestFA", (faDataType,)), faXmlData)
+        self.requests.requestFA.finish(
+            CompositeKey("requestFA", (faDataType,)), faXmlData
+        )
 
     def replaceFAEnd(self, _reqId: ReqId, _text: str) -> None:
         # No client-side waiter today, so the call is accepted as a no-op
@@ -2407,7 +2428,7 @@ class Wrapper(Generic[EmptyT]):
 
     def currentTime(self, time: int) -> None:
         dt = datetime.fromtimestamp(time, self.defaultTimezone)
-        self.requests.set_result(SingletonKey("currentTime"), dt)
+        self.requests.currentTime.finish(SingletonKey("currentTime"), dt)
 
     def currentTimeInMillis(self, timeInMillis: int) -> None:
         """v3.0 new capability: ms-precision server clock (proto msgId 109).
@@ -2416,7 +2437,9 @@ class Wrapper(Generic[EmptyT]):
         ``IB.reqCurrentTimeInMillisAsync`` resolves with the raw
         millisecond timestamp.
         """
-        self.requests.set_result(SingletonKey("currentTimeInMillis"), timeInMillis)
+        self.requests.currentTimeInMillis.finish(
+            SingletonKey("currentTimeInMillis"), timeInMillis
+        )
 
     def rerouteMktDataReq(self, reqId: ReqId, conId: ConId, exchange: str) -> None:
         if (stream := self._streamFor(reqId, "rerouteMktDataReq")) is not None:
@@ -2477,24 +2500,24 @@ class Wrapper(Generic[EmptyT]):
         sessions: list[HistoricalSession],
     ) -> None:
         schedule = HistoricalSchedule(startDateTime, endDateTime, timeZone, sessions)
-        self.requests.set_result(ReqIdKey(reqId), schedule)
+        self.requests.historicalSchedule.finish(ReqIdKey(reqId), schedule)
 
     def wshMetaData(self, reqId: ReqId, dataJson: str) -> None:
         self.ib.wshMetaEvent.emit(dataJson)
-        self.requests.set_result(ReqIdKey(reqId), dataJson)
+        self.requests.wshData.finish(ReqIdKey(reqId), dataJson)
 
     def wshEventData(self, reqId: ReqId, dataJson: str) -> None:
         self.ib.wshEvent.emit(dataJson)
-        self.requests.set_result(ReqIdKey(reqId), dataJson)
+        self.requests.wshData.finish(ReqIdKey(reqId), dataJson)
 
     def userInfo(self, reqId: ReqId, whiteBrandingId: str) -> None:
-        self.requests.set_result(ReqIdKey(reqId), whiteBrandingId)
+        self.requests.userInfo.finish(ReqIdKey(reqId), whiteBrandingId)
 
     def softDollarTiers(self, reqId: ReqId, tiers: list[SoftDollarTier]) -> None:
-        self.requests.set_result(ReqIdKey(reqId), tiers)
+        self.requests.softDollarTiers.finish(ReqIdKey(reqId), tiers)
 
     def familyCodes(self, familyCodes: list[FamilyCode]) -> None:
-        self.requests.set_result(SingletonKey("familyCodes"), familyCodes)
+        self.requests.familyCodes.finish(SingletonKey("familyCodes"), familyCodes)
 
     def error(
         self,
@@ -2599,8 +2622,9 @@ class Wrapper(Generic[EmptyT]):
                 else:
                     self.requests.refuse(inflightRequest.key, errorCode, errorString)
             elif (owed := self.requests.owedReqIdKey(reqId)) is not None:
-                # the end of an answer owed to a request already ended
-                self.requests.set_result(owed)
+                # the end of an answer owed to a request already ended:
+                # its refusal settles nothing
+                self.requests.refuse(owed, errorCode, errorString)
             elif trade:
                 # something is wrong with the order, cancel it
                 if advancedOrderRejectJson:
@@ -2721,8 +2745,8 @@ class Wrapper(Generic[EmptyT]):
             # The bars were answered: a request nobody awaits collects the
             # refill, and its end announces the bars as an update.
             bars = sub.bars
-            refill = self.requests.open(
-                ReqIdKey(newReqId), container=bars, refusal=refusedAsNone
+            refill = self.requests.refills.open(
+                ReqIdKey(newReqId), container=bars
             ).future
             refill.add_done_callback(lambda future: self._refilled(bars, future))
         sub._send(client)
@@ -2755,7 +2779,7 @@ class Wrapper(Generic[EmptyT]):
         )
 
     def _refilled(
-        self, bars: BarDataList, refill: asyncio.Future[BarDataList | None]
+        self, bars: BarDataList, refill: asyncio.Future[list[BarData] | None]
     ) -> None:
         """A resent subscription's refill of answered ``bars`` has ended: announce
         the bars, replaced, as an update (nobody awaits the refill), when
@@ -2808,7 +2832,7 @@ class Wrapper(Generic[EmptyT]):
         ReqIdKey if the proto carries a reqId so
         ``IB.reqConfigAsync`` resolves end-to-end."""
         if configResponseProto.HasField("reqId"):
-            self.requests.set_result(
+            self.requests.config.finish(
                 ReqIdKey(configResponseProto.reqId), configResponseProto
             )
 
@@ -2820,6 +2844,6 @@ class Wrapper(Generic[EmptyT]):
         Settles the matching ReqIdKey if the proto carries a reqId so
         ``IB.updateConfigAsync`` resolves end-to-end."""
         if updateConfigResponseProto.HasField("reqId"):
-            self.requests.set_result(
+            self.requests.updateConfig.finish(
                 ReqIdKey(updateConfigResponseProto.reqId), updateConfigResponseProto
             )

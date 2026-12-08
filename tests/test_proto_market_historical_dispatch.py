@@ -218,7 +218,7 @@ def test_reroute_mkt_data_req_proto_does_not_raise():
 
 def test_head_timestamp_proto_settles_reqId():
     ib = _ibAtVersion(207)
-    req = ib.wrapper.requests.open(ReqIdKey(7), container=[])
+    req = ib.wrapper.requests.headTimestamp.open(ReqIdKey(7))
     assert not req.future.done()
     proto = HeadTimestamp_pb2.HeadTimestamp(reqId=7, headTimestamp="20100101 09:30:00")
     ib.client.decoder.processProtoBuf(88, proto.SerializeToString())
@@ -227,7 +227,7 @@ def test_head_timestamp_proto_settles_reqId():
 
 def test_histogram_data_proto_settles_reqId_with_items():
     ib = _ibAtVersion(207)
-    req = ib.wrapper.requests.open(ReqIdKey(7), container=[])
+    req = ib.wrapper.requests.histogramData.open(ReqIdKey(7))
     proto = HistogramData_pb2.HistogramData(reqId=7)
     e = proto.histogramDataEntries.add()
     e.price, e.size = 150.0, "100"
@@ -240,7 +240,7 @@ def test_histogram_data_proto_settles_reqId_with_items():
 
 def test_historical_data_end_proto_settles_singleton():
     ib = _ibAtVersion(207)
-    req = ib.wrapper.requests.open(ReqIdKey(7), container=[])
+    req = ib.wrapper.requests.historicalData.open(ReqIdKey(7), container=[])
     proto = HistoricalDataEnd_pb2.HistoricalDataEnd(
         reqId=7, startDateStr="20260101", endDateStr="20260509"
     )
@@ -252,7 +252,7 @@ def test_historical_ticks_answer_datetimes_in_the_default_zone():
     """Tick times come as epoch seconds and are read in the IB's default
     time zone, as bar and execution times are."""
     ib = _ibAtVersion(226)
-    req = ib.wrapper.requests.open(ReqIdKey(7), container=[])
+    req = ib.wrapper.requests.historicalTicks.open(ReqIdKey(7), container=[])
     proto = HistoricalTicks_pb2.HistoricalTicks(reqId=7, isDone=True)
     t = proto.historicalTicks.add()
     t.time, t.price, t.size = 1700000000, 150.0, "100"
@@ -283,7 +283,7 @@ def test_tick_by_tick_oneof_dispatch_routes_to_all_last():
 
 def test_historical_schedule_proto_settles_reqId():
     ib = _ibAtVersion(207)
-    req = ib.wrapper.requests.open(ReqIdKey(7), container=[])
+    req = ib.wrapper.requests.historicalSchedule.open(ReqIdKey(7))
     proto = HistoricalSchedule_pb2.HistoricalSchedule(
         reqId=7,
         startDateTime="20260509 09:30:00",

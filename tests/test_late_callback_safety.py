@@ -6,7 +6,7 @@ than a KeyError. The pre-Stage-B code at completedOrder did
 ``self._results["completedOrders"].append(trade)`` with no guard, so
 a second wave of completedOrder events arriving after the first
 completedOrdersEnd raised KeyError. The Stage-B migration through
-``self.requests.append(...)`` makes this safe by construction.
+``RequestTable.append`` makes this safe by construction.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from ib_async.order import Order, OrderState
 
 def test_completed_order_after_end_is_noop():
     ib = ibi.IB()
-    ib.wrapper.requests.open(SingletonKey("completedOrders"))
+    ib.wrapper.requests.completedOrders.open(SingletonKey("completedOrders"))
     ib.wrapper.completedOrdersEnd()  # settles the request
 
     # Second wave arrives — must not raise.
@@ -34,7 +34,7 @@ def test_open_order_after_end_emits_live_event():
     """openOrder after openOrderEnd should fire the live openOrderEvent
     instead of accumulating into the (settled) request."""
     ib = ibi.IB()
-    ib.wrapper.requests.open(SingletonKey("openOrders"))
+    ib.wrapper.requests.openOrders.open(SingletonKey("openOrders"))
     ib.wrapper.openOrderEnd()
 
     seen: list = []
@@ -51,7 +51,7 @@ def test_open_order_after_end_emits_live_event():
 
 def test_historical_data_after_end_is_noop():
     ib = ibi.IB()
-    ib.wrapper.requests.open(ReqIdKey(7))
+    ib.wrapper.requests.historicalData.open(ReqIdKey(7))
     ib.wrapper.historicalDataEnd(7, "", "")
 
     # Stray bar — must not raise.
@@ -62,7 +62,7 @@ def test_historical_data_after_end_is_noop():
 
 def test_contract_details_after_end_is_noop():
     ib = ibi.IB()
-    ib.wrapper.requests.open(ReqIdKey(11))
+    ib.wrapper.requests.contractDetails.open(ReqIdKey(11))
     ib.wrapper.contractDetailsEnd(11)
     # Stray late callback — no-op.
     ib.wrapper.contractDetails(11, ContractDetails())
@@ -70,7 +70,7 @@ def test_contract_details_after_end_is_noop():
 
 def test_historical_news_after_end_is_noop():
     ib = ibi.IB()
-    ib.wrapper.requests.open(ReqIdKey(13))
+    ib.wrapper.requests.historicalNews.open(ReqIdKey(13))
     ib.wrapper.historicalNewsEnd(13, False)
     ib.wrapper.historicalNews(13, "20251020 15:00:00 UTC", "BZ", "a", "h")
 
@@ -79,7 +79,7 @@ def test_position_after_end_still_emits_live_event():
     """A position update arriving after the snapshot has settled is a
     live update, not stale data — emit positionEvent regardless."""
     ib = ibi.IB()
-    ib.wrapper.requests.open(SingletonKey("positions"))
+    ib.wrapper.requests.positions.open(SingletonKey("positions"))
     ib.wrapper.positionEnd()
 
     seen: list = []
@@ -97,8 +97,8 @@ def test_position_after_end_still_emits_live_event():
 def test_extend_no_op_on_settled_historical_ticks():
 
     ib = ibi.IB()
-    ib.wrapper.requests.open(ReqIdKey(99))
-    ib.wrapper.requests.set_result(ReqIdKey(99))  # settle
+    ib.wrapper.requests.historicalTicks.open(ReqIdKey(99))
+    ib.wrapper.requests.historicalTicks.finishRows(ReqIdKey(99))  # settle
     # Late chunk — must not raise.
     ib.wrapper.historicalTicks(99, [HistoricalTick(0, 0.0, 0.0)], False)
     assert ReqIdKey(99) not in ib.wrapper.requests

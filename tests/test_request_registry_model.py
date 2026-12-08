@@ -13,10 +13,13 @@ on the registry:
 - move a request to a new reqId, as after a bust event
 - disconnect
 
-After each step, the registry's ``answering``, ``get``, ``__contains__``
-and ``__len__`` are compared with a simple model of the same history. Each
-caller's future must be done exactly when the model says its request
-ended, with the outcome the model expects.
+Shared requests and reqId requests each live in a test table of their
+own; both answer the rows they collect.
+
+After each step, the registry's ``answering``, ``entry``, ``__contains__``
+and ``__len__``, and the tables' ``get``, are compared with a simple model
+of the same history. Each caller's future must be done exactly when the
+model says its request ended, with the outcome the model expects.
 
 At the end, the test answers every request still outstanding. The registry
 must then be empty with no answers still expected, so no caller is left
@@ -27,7 +30,6 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
-from typing import Any
 
 import pytest
 from hypothesis import strategies as st
@@ -36,9 +38,12 @@ from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 from ib_async._requests import (
     OWED_FOR,
     ReqIdKey,
+    RequestArgs,
     RequestKey,
     RequestRegistry,
+    RequestTable,
     SingletonKey,
+    asRows,
 )
 from ib_async.util import getLoop
 from tests._property import machine
@@ -56,9 +61,9 @@ PENDING, RESULT, ERROR, CANCELLED = "pending", "result", "error", "cancelled"
 class _Caller:
     """A caller's future and the outcome the model expects for it."""
 
-    future: asyncio.Future
+    future: asyncio.Future[list[int]]
     expect: str = PENDING
-    result: Any = None
+    result: list[int] | None = None
 
 
 @dataclass
@@ -66,9 +71,9 @@ class _Live:
     """The model's record of an outstanding request."""
 
     shared: bool
-    args: tuple
+    args: RequestArgs
     callers: list[_Caller]
-    rows: list[Any] = field(default_factory=list)
+    rows: list[int] = field(default_factory=list)
 
 
 class RegistryModel(RuleBasedStateMachine):
@@ -77,6 +82,12 @@ class RegistryModel(RuleBasedStateMachine):
         self.loop = getLoop()
         self.now = 0.0
         self.reg = RequestRegistry(clock=lambda: self.now)
+        self.shared: RequestTable[list[int], int] = RequestTable(
+            self.reg, answered=asRows
+        )
+        self.opened: RequestTable[list[int], int] = RequestTable(
+            self.reg, answered=asRows
+        )
         self.live: dict[RequestKey, _Live] = {}
         # Per key: how many answers are still expected for abandoned
         # requests, and the time until which they are expected.
@@ -89,11 +100,15 @@ class RegistryModel(RuleBasedStateMachine):
         """Run the futures' done callbacks."""
         self.loop.run_until_complete(asyncio.sleep(0))
 
+    def table(self, key: RequestKey) -> RequestTable[list[int], int]:
+        """The table that holds requests for ``key``."""
+        return self.shared if key in SHARED_KEYS else self.opened
+
     def owing(self, key: RequestKey) -> int:
         count, until = self.owed.get(key, (0, 0.0))
         return count if self.now <= until else 0
 
-    def settle(self, live: _Live, expect: str, result: Any = None) -> None:
+    def settle(self, live: _Live, expect: str, result: list[int] | None = None) -> None:
         for caller in live.callers:
             caller.expect, caller.result = expect, result
 
@@ -122,21 +137,21 @@ class RegistryModel(RuleBasedStateMachine):
     def open(self, key: RequestKey) -> None:
         if key in self.live:
             with pytest.raises(RuntimeError):
-                self.reg.open(key)
+                self.opened.open(key)
             return
-        req = self.reg.open(key)
+        req = self.opened.open(key)
         caller = _Caller(req.future)
         self.callers.append(caller)
         self.live[key] = _Live(False, (), [caller])
 
     @rule(key=st.sampled_from(SHARED_KEYS), args=st.sampled_from([(), ("all",)]))
-    def share(self, key: RequestKey, args: tuple) -> None:
+    def share(self, key: RequestKey, args: RequestArgs) -> None:
         live = self.live.get(key)
         if live is not None and live.args != args:
             with pytest.raises(ValueError):
-                self.reg.share(key, args=args)
+                self.shared.share(key, args=args)
             return
-        shared = self.reg.share(key, args=args)
+        shared = self.shared.share(key, args=args)
         assert shared.isNew == (live is None)
         caller = _Caller(shared.future)
         self.callers.append(caller)
@@ -197,13 +212,13 @@ class RegistryModel(RuleBasedStateMachine):
 
     @rule(key=st.sampled_from(KEYS), item=st.integers())
     def append_row(self, key: RequestKey, item: int) -> None:
-        self.reg.append(key, item)
+        self.table(key).append(key, item)
         if not self.owing(key) and key in self.live:
             self.live[key].rows.append(item)
 
     @rule(key=st.sampled_from(KEYS))
     def end_with_result(self, key: RequestKey) -> None:
-        self.reg.set_result(key)
+        self.table(key).finishRows(key)
         self.ended(key, RESULT)
         self.flush()
 
@@ -234,7 +249,8 @@ class RegistryModel(RuleBasedStateMachine):
     def registry_matches_model(self) -> None:
         for key in KEYS:
             assert (key in self.reg) == (key in self.live), key
-            assert (self.reg.get(key) is not None) == (key in self.live), key
+            assert (self.reg.entry(key) is not None) == (key in self.live), key
+            assert (self.table(key).get(key) is not None) == (key in self.live), key
             assert self.reg.answering(key) == (
                 key in self.live or self.owing(key) > 0
             ), key

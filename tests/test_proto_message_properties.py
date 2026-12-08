@@ -154,7 +154,7 @@ def decoder() -> tuple[ibi.IB, Decoder]:
 
 
 def assert_valid_frame_decodes(ib: ibi.IB, dec: Decoder) -> None:
-    req = ib.wrapper.requests.open(SingletonKey("currentTime"))
+    req = ib.wrapper.requests.currentTime.open(SingletonKey("currentTime"))
     message = CurrentTime_pb2.CurrentTime(currentTime=1700000000)
     dec.processProtoBuf(49, message.SerializeToString())
     assert req.future.done() and req.future.result().timestamp() == 1700000000

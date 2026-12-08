@@ -29,7 +29,7 @@ def _completed(
     contract = ibi.Stock("ABC", "SMART", "USD")
     contract.conId = 100 + permId
     order = Order(orderId=9000 + permId, permId=permId, clientId=clientId)
-    ib.wrapper.requests.open(SingletonKey("completedOrders"))
+    ib.wrapper.requests.completedOrders.open(SingletonKey("completedOrders"))
     ib.wrapper.completedOrder(
         contract, order, OrderState(status=status, completedStatus=completedStatus)
     )
@@ -85,14 +85,14 @@ def test_existing_live_trade_is_normalized_terminal_by_completed_echo():
     contract.conId = 146
     order = Order(orderId=9046, permId=46, clientId=169)
     # A live openOrder snapshot wires up the Trade first.
-    ib.wrapper.requests.open(SingletonKey("openOrders"))
+    ib.wrapper.requests.openOrders.open(SingletonKey("openOrders"))
     ib.wrapper.openOrder(9046, contract, order, OrderState(status="Submitted"))
     ib.wrapper.openOrderEnd()
     live = ib.wrapper.permId2Trade[46]
     assert not live.isDone()
 
     # The completed echo with an unrecognized status must still terminalize it.
-    ib.wrapper.requests.open(SingletonKey("completedOrders"))
+    ib.wrapper.requests.completedOrders.open(SingletonKey("completedOrders"))
     ib.wrapper.completedOrder(contract, order, OrderState(status=""))
     ib.wrapper.completedOrdersEnd()
 
@@ -154,12 +154,12 @@ def test_tws_1051_text_terminalizes_an_existing_live_trade_correctly():
     contract = ibi.Stock("ABC", "SMART", "USD")
     contract.conId = 151
     order = Order(orderId=9051, permId=51, clientId=169)
-    ib.wrapper.requests.open(SingletonKey("openOrders"))
+    ib.wrapper.requests.openOrders.open(SingletonKey("openOrders"))
     ib.wrapper.openOrder(9051, contract, order, OrderState(status="Submitted"))
     ib.wrapper.openOrderEnd()
     live = ib.wrapper.permId2Trade[51]
 
-    ib.wrapper.requests.open(SingletonKey("completedOrders"))
+    ib.wrapper.requests.completedOrders.open(SingletonKey("completedOrders"))
     ib.wrapper.completedOrder(
         contract, order, OrderState(status="", completedStatus="Filled Size: 10")
     )

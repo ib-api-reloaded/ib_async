@@ -1368,7 +1368,7 @@ def test_disconnect_clears_in_flight_futures_with_connection_error():
     """
 
     ib = ibi.IB()
-    req = ib.wrapper.requests.open(_SingletonKey("openOrders"))
+    req = ib.wrapper.requests.openOrders.open(_SingletonKey("openOrders"))
     future = req.future
     assert not future.done()
 
@@ -1702,7 +1702,7 @@ def test_account_download_end_settles_future_after_values_and_portfolio():
     """
 
     ib = ibi.IB()
-    req = ib.wrapper.requests.open(_SingletonKey("accountValues"))
+    req = ib.wrapper.requests.accountValues.open(_SingletonKey("accountValues"))
     future = req.future
 
     ib.wrapper.updateAccountValue("NetLiquidation", "100000.00", "USD", "DU1")
@@ -1776,7 +1776,7 @@ def test_position_drops_zero_and_appends_to_live_request():
     """
 
     ib = ibi.IB()
-    req = ib.wrapper.requests.open(_SingletonKey("positions"), container=[])
+    req = ib.wrapper.requests.positions.open(_SingletonKey("positions"), container=[])
     future = req.future
 
     contract = ibi.Stock("AAPL", "SMART", "USD")
@@ -1818,7 +1818,7 @@ def test_receive_fa_settles_request_fa_future_with_xml_payload():
     singleton future must resolve with the body."""
 
     ib = ibi.IB()
-    req = ib.wrapper.requests.open(CompositeKey("requestFA", (1,)), container="")
+    req = ib.wrapper.requests.requestFA.open(CompositeKey("requestFA", (1,)))
     future = req.future
 
     xml = (
@@ -1848,7 +1848,7 @@ def test_account_summary_end_settles_per_reqid_future():
     accumulate into ``acctSummary`` keyed by (account, tag, currency)."""
 
     ib = ibi.IB()
-    req = ib.wrapper.requests.open(_ReqIdKey(11))
+    req = ib.wrapper.requests.accountSummary.open(_ReqIdKey(11))
     future = req.future
 
     ib.wrapper.accountSummary(11, "DU1", "NetLiquidation", "100000", "USD")
@@ -2767,10 +2767,13 @@ def test_singleton_request_third_caller_attaches_after_two_sharers():
     attach: a third caller attaches to the same request."""
 
     ib = ibi.IB()
-    shares = [ib.wrapper.requests.share(SingletonKey("openOrders")) for _ in range(3)]
+    shares = [
+        ib.wrapper.requests.openOrders.share(SingletonKey("openOrders"))
+        for _ in range(3)
+    ]
 
     assert [s.isNew for s in shares] == [True, False, False]
-    req = ib.wrapper.requests.get(SingletonKey("openOrders"))
+    req = ib.wrapper.requests.openOrders.get(SingletonKey("openOrders"))
     assert req is not None and req.followers == [s.future for s in shares]
 
 
@@ -2809,7 +2812,7 @@ def test_late_data_after_set_result_does_not_corrupt_user_container():
     the accumulator from late writes."""
 
     ib = ibi.IB()
-    req = ib.wrapper.requests.open(ReqIdKey(500))
+    req = ib.wrapper.requests.historicalData.open(ReqIdKey(500))
     container = req.container
     bar1 = BarData(date="20251020 15:00:00", open=1, high=2, low=0, close=1, volume=10)
     ib.wrapper.historicalData(500, bar1)

@@ -42,7 +42,7 @@ def execution(ib: ibi.IB, s: str) -> datetime:
 
 
 def bar(ib: ibi.IB, s: str) -> datetime:
-    ib.wrapper.requests.open(ReqIdKey(1))
+    ib.wrapper.requests.historicalData.open(ReqIdKey(1))
     received = ibi.BarData(date=s)
     ib.wrapper.historicalData(1, received)
     assert isinstance(received.date, datetime)
@@ -50,13 +50,15 @@ def bar(ib: ibi.IB, s: str) -> datetime:
 
 
 def headTimestamp(ib: ibi.IB, s: str) -> datetime:
-    future = ib.wrapper.requests.open(ReqIdKey(2)).future
+    future = ib.wrapper.requests.headTimestamp.open(ReqIdKey(2)).future
     ib.wrapper.headTimestamp(2, s)
-    return future.result()
+    answer = future.result()
+    assert answer is not None
+    return answer
 
 
 def news(ib: ibi.IB, s: str) -> datetime:
-    future = ib.wrapper.requests.open(ReqIdKey(3)).future
+    future = ib.wrapper.requests.historicalNews.open(ReqIdKey(3)).future
     ib.wrapper.historicalNews(3, s, "BZ", "a", "h")
     ib.wrapper.historicalNewsEnd(3, False)
     return future.result()[0].time
