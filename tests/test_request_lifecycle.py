@@ -403,7 +403,7 @@ async def test_a_bust_resend_is_logged_with_both_reqids(caplog):
     await asyncio.sleep(0)
     with caplog.at_level(logging.INFO, logger="ib_async.wrapper"):
         ib.wrapper.error(500, 10225, "Bust event occurred", "")
-    assert "reqId 500 sent again as 501" in caplog.text
+    assert "reqId 500 resubscribed as 501" in caplog.text
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task

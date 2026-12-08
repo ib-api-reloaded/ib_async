@@ -5,8 +5,9 @@ tick-by-tick type and market depth, then cancels and resubscribes. The
 contracts share identities as real ones do: a continuous future and its
 front month share a conId, two spreads share IBKR's combo conId, and one
 stock is unqualified. Meanwhile the simulated TWS sends ticks for live and
-cancelled reqIds, ends snapshots, resets depth books, refuses streams and
-drops the socket.
+cancelled reqIds, ends snapshots, resets depth books, refuses streams,
+loses every stream (notice 1101, after which the client resubscribes to
+each) and drops the socket.
 
 After each step the test checks that:
 
@@ -302,6 +303,31 @@ class MarketDataSimulation(RuleBasedStateMachine):
         self.tws.refuseStream(stream.ask)
         self.end(stream)
         assert len(self.tws.cancels) == before
+
+    @rule()
+    def data_lost(self) -> None:
+        """TWS loses its link to IBKR and gets it back without the streams
+        (notice 1101). The client resubscribes to each live stream under a
+        new reqId, in registry order, after cancelling the old one (never a
+        snapshot's); each keeps its Ticker, and a depth book starts over."""
+        if not self.tws.connected:
+            return
+        order = [sub.reqId for sub in self.tws.wrapper.subscriptions]
+        before = len(self.tws.asks)
+        self.tws.dataLost()
+        resent = self.tws.asks[before:]
+        assert len(resent) == len(order) == len(self.liveStreams())
+        for stream in self.liveStreams():
+            again = resent[order.index(stream.ask.reqId)]
+            assert again.kind == stream.ask.kind
+            assert again.args[1:] == stream.ask.args[1:]
+            assert stream.ask.cancelled == (stream.kind != SNAPSHOT)
+            assert self.tws.wrapper.subscriptions.get_ticker(again.reqId) is (
+                stream.ticker
+            )
+            if stream.kind == "mktDepth":
+                assert not stream.ticker.dom
+            stream.ask = again
 
     @rule()
     def disconnect(self) -> None:

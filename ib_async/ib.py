@@ -39,6 +39,7 @@ from ib_async._subscriptions import (
     RealTimeBarsSub,
     ScannerSub,
     TickByTickSub,
+    sendHistoricalData,
 )
 from ib_async.client import Client
 from ib_async.contract import Contract, ContractDescription, ContractDetails
@@ -501,15 +502,41 @@ class IB(Generic[EmptyT]):
     TimezoneTWS: str = ""
 
     @overload
-    def __init__(self: IB[None], defaults: None = None) -> None: ...
+    def __init__(
+        self: IB[None],
+        defaults: None = None,
+        *,
+        resubscribeOnDataLoss: bool = True,
+    ) -> None: ...
 
     @overload
-    def __init__(self, defaults: IBDefaults[EmptyT]) -> None: ...
+    def __init__(
+        self, defaults: IBDefaults[EmptyT], *, resubscribeOnDataLoss: bool = True
+    ) -> None: ...
 
-    def __init__(self, defaults: IBDefaults[EmptyT] | None = None) -> None:
+    def __init__(
+        self,
+        defaults: IBDefaults[EmptyT] | None = None,
+        *,
+        resubscribeOnDataLoss: bool = True,
+    ) -> None:
         """``defaults`` sets the values market data shows where IBKR has no
         number (see :class:`.IBDefaults`); its ``EmptyT`` is this IB's.
-        Each IB gets its own ``IBDefaults()`` when none is given."""
+        Each IB gets its own ``IBDefaults()`` when none is given.
+
+        ``resubscribeOnDataLoss`` decides what happens when IBKR reports
+        that it lost the session's subscriptions (notice 1101, "restored -
+        data lost"). ib_async always resubscribes to the account updates
+        and positions it keeps up. With True, the default, it also
+        resubscribes to every live subscription (market data,
+        tick-by-tick, depth, real-time and kept-up-to-date bars, scanners,
+        PnL, the account summary) and re-requests the news bulletins and
+        market data type the application set: each Ticker, bar list and
+        PnL goes on updating. With False, the application's subscriptions
+        stay as IBKR left them, and the application decides from the
+        notice. Requests that were in flight, orders included, are never
+        re-requested."""
+        self.resubscribeOnDataLoss = resubscribeOnDataLoss
         self._createEvents()
         # Without ``defaults`` the Wrapper's field factory makes the IB's own.
         self.wrapper: Wrapper[EmptyT] = (
@@ -519,13 +546,6 @@ class IB(Generic[EmptyT]):
         self.errorEvent += self._onError
         self.client.apiEnd += self.disconnectedEvent
         self._logger = logging.getLogger("ib_async.ib")
-        # Strong references for fire-and-forget background tasks so the
-        # event loop doesn't garbage-collect them mid-run. Python's
-        # asyncio only keeps a weak ref to a Task from inside the loop;
-        # the *user* must hold a strong ref or the task can be cancelled
-        # silently. See https://docs.python.org/3/library/asyncio-task.html
-        # ("Save a reference to the result of this function").
-        self._backgroundTasks: set[asyncio.Task] = set()
 
     def _createEvents(self):
         self.connectedEvent = Event("connectedEvent")
@@ -705,20 +725,12 @@ class IB(Generic[EmptyT]):
 
     def _onError(self, reqId, errorCode, errorString, contract):
         # 1101 "Connectivity between IB and TWS has been restored - data
-        # lost": IBKR says the requests it was answering are lost and must
-        # be sent again. The account summary this connection holds is
-        # sent again; reqAccountSummaryAsync replaces it, so it stays one.
-        # One it does not hold is never started.
-        # 1102 "... data maintained": IBKR keeps the requests, and nothing
-        # is sent (https://interactivebrokers.github.io/tws-api/message_codes.html).
-        if errorCode != 1101 or self.wrapper.subscriptions.account_summary() is None:
-            return
-        # A strong reference to the task: the loop holds only a weak one,
-        # so a discarded task can be collected before it runs. The
-        # done-callback removes it once it settles.
-        task = asyncio.ensure_future(self.reqAccountSummaryAsync())
-        self._backgroundTasks.add(task)
-        task.add_done_callback(self._backgroundTasks.discard)
+        # lost": IBKR says market and account data subscriptions must be
+        # requested again (see __init__'s resubscribeOnDataLoss).
+        # 1102 "... data maintained": IBKR keeps them, and nothing is
+        # requested (https://interactivebrokers.github.io/tws-api/message_codes.html).
+        if errorCode == 1101:
+            self.wrapper.restoreAfterDataLoss(self.resubscribeOnDataLoss)
 
     run = staticmethod(util.run)
     schedule = staticmethod(util.schedule)
@@ -1615,16 +1627,15 @@ class IB(Generic[EmptyT]):
 
         reqId = self.client.getReqId()
         pnl = PnL(account, modelCode)
-        with self.wrapper.subscriptions.sending(
-            PnLSub(
-                reqId=reqId,
-                contract=Contract(),  # PnL is not contract-bound
-                pnl=pnl,
-                account=account,
-                modelCode=modelCode,
-            )
-        ):
-            self.client.reqPnL(reqId, account, modelCode)
+        sub = PnLSub(
+            reqId=reqId,
+            contract=Contract(),  # PnL is not contract-bound
+            pnl=pnl,
+            account=account,
+            modelCode=modelCode,
+        )
+        with self.wrapper.subscriptions.sending(sub):
+            sub._send(self.client)
         return pnl
 
     def cancelPnL(self, account: str, modelCode: str = "") -> None:
@@ -1665,17 +1676,16 @@ class IB(Generic[EmptyT]):
 
         reqId = self.client.getReqId()
         pnlSingle = PnLSingle(account, modelCode, conId)
-        with self.wrapper.subscriptions.sending(
-            PnLSingleSub(
-                reqId=reqId,
-                contract=Contract(conId=conId),
-                pnlSingle=pnlSingle,
-                account=account,
-                modelCode=modelCode,
-                conId=conId,
-            )
-        ):
-            self.client.reqPnLSingle(reqId, account, modelCode, conId)
+        sub = PnLSingleSub(
+            reqId=reqId,
+            contract=Contract(conId=conId),
+            pnlSingle=pnlSingle,
+            account=account,
+            modelCode=modelCode,
+            conId=conId,
+        )
+        with self.wrapper.subscriptions.sending(sub):
+            sub._send(self.client)
         return pnlSingle
 
     def cancelPnLSingle(self, account: str, modelCode: str, conId: int) -> None:
@@ -1777,12 +1787,9 @@ class IB(Generic[EmptyT]):
         bars.whatToShow = whatToShow
         bars.useRTH = useRTH
         bars.realTimeBarsOptions = realTimeBarsOptions or []
-        with self.wrapper.subscriptions.sending(
-            RealTimeBarsSub(reqId=reqId, contract=contract, bars=bars)
-        ):
-            self.client.reqRealTimeBars(
-                reqId, contract, barSize, whatToShow, useRTH, realTimeBarsOptions
-            )
+        sub = RealTimeBarsSub(reqId=reqId, contract=contract, bars=bars)
+        with self.wrapper.subscriptions.sending(sub):
+            sub._send(self.client)
         return bars
 
     def cancelRealTimeBars(self, bars: RealTimeBarList) -> None:
@@ -2011,7 +2018,9 @@ class IB(Generic[EmptyT]):
 
         https://interactivebrokers.github.io/tws-api/market_data_type.html
         """
-        self.client.reqMarketDataType(marketDataType)
+        self.wrapper.subscriptions.session.sendMarketDataType(
+            self.client, marketDataType
+        )
 
     def reqHeadTimeStamp(
         self,
@@ -2153,23 +2162,17 @@ class IB(Generic[EmptyT]):
             ticker = self.wrapper.subscriptions.new_snapshot_ticker(contract)
         else:
             ticker = self.wrapper.subscriptions.get_or_create_ticker(contract)
-        with self.wrapper.subscriptions.sending(
-            MktDataSub(
-                reqId=reqId,
-                contract=contract,
-                ticker=ticker,
-                snapshot=snapshot,
-                genericTickList=genericTickList,
-            )
-        ):
-            self.client.reqMktData(
-                reqId,
-                contract,
-                genericTickList,
-                snapshot,
-                regulatorySnapshot,
-                mktDataOptions,
-            )
+        sub = MktDataSub(
+            reqId=reqId,
+            contract=contract,
+            ticker=ticker,
+            snapshot=snapshot,
+            genericTickList=genericTickList,
+            regulatorySnapshot=regulatorySnapshot,
+            mktDataOptions=mktDataOptions,
+        )
+        with self.wrapper.subscriptions.sending(sub):
+            sub._send(self.client)
         return ticker
 
     def cancelMktData(self, contract: Contract) -> bool:
@@ -2228,17 +2231,16 @@ class IB(Generic[EmptyT]):
 
         reqId = self.client.getReqId()
         ticker = self.wrapper.subscriptions.get_or_create_ticker(contract)
-        with self.wrapper.subscriptions.sending(
-            TickByTickSub(
-                reqId=reqId,
-                contract=contract,
-                ticker=ticker,
-                tickType=tickType,
-            )
-        ):
-            self.client.reqTickByTickData(
-                reqId, contract, tickType, numberOfTicks, ignoreSize
-            )
+        sub = TickByTickSub(
+            reqId=reqId,
+            contract=contract,
+            ticker=ticker,
+            tickType=tickType,
+            numberOfTicks=numberOfTicks,
+            ignoreSize=ignoreSize,
+        )
+        with self.wrapper.subscriptions.sending(sub):
+            sub._send(self.client)
         return ticker
 
     def cancelTickByTickData(self, contract: Contract, tickType: str) -> bool:
@@ -2318,17 +2320,16 @@ class IB(Generic[EmptyT]):
         # other streams kept had its book cleared when its last depth
         # stream ended.
         ticker = self.wrapper.subscriptions.get_or_create_ticker(contract)
-        with self.wrapper.subscriptions.sending(
-            MktDepthSub(
-                reqId=reqId,
-                contract=contract,
-                ticker=ticker,
-                isSmartDepth=isSmartDepth,
-            )
-        ):
-            self.client.reqMktDepth(
-                reqId, contract, numRows, isSmartDepth, mktDepthOptions
-            )
+        sub = MktDepthSub(
+            reqId=reqId,
+            contract=contract,
+            ticker=ticker,
+            isSmartDepth=isSmartDepth,
+            numRows=numRows,
+            mktDepthOptions=mktDepthOptions,
+        )
+        with self.wrapper.subscriptions.sending(sub):
+            sub._send(self.client)
         return ticker
 
     def cancelMktDepth(self, contract: Contract, isSmartDepth: bool = False) -> None:
@@ -2428,15 +2429,9 @@ class IB(Generic[EmptyT]):
         dataList.scannerSubscriptionFilterOptions = (
             scannerSubscriptionFilterOptions or []
         )
-        with self.wrapper.subscriptions.sending(
-            ScannerSub(reqId=reqId, contract=Contract(), dataList=dataList)
-        ):
-            self.client.reqScannerSubscription(
-                reqId,
-                subscription,
-                scannerSubscriptionOptions,
-                scannerSubscriptionFilterOptions,
-            )
+        sub = ScannerSub(reqId=reqId, contract=Contract(), dataList=dataList)
+        with self.wrapper.subscriptions.sending(sub):
+            sub._send(self.client)
         return dataList
 
     def cancelScannerSubscription(self, dataList: ScanDataList) -> None:
@@ -2724,11 +2719,11 @@ class IB(Generic[EmptyT]):
         Args:
             allMessages: If True then fetch all messages for the day.
         """
-        self.client.reqNewsBulletins(allMessages)
+        self.wrapper.subscriptions.session.sendNewsBulletins(self.client, allMessages)
 
     def cancelNewsBulletins(self) -> None:
         """Cancel subscription to IB news bulletins."""
-        self.client.cancelNewsBulletins()
+        self.wrapper.subscriptions.session.cancelNewsBulletins(self.client)
 
     def requestFA(self, faDataType: int) -> str | None:
         """
@@ -3087,11 +3082,10 @@ class IB(Generic[EmptyT]):
                         contract=contract,
                         ticker=ticker,
                         snapshot=True,
+                        regulatorySnapshot=regulatorySnapshot,
                     )
                     with self.wrapper.subscriptions.sending(sub):
-                        self.client.reqMktData(
-                            opened.reqId, contract, "", True, regulatorySnapshot, []
-                        )
+                        sub._send(self.client)
                 futures.append(opened.future)
                 tickers.append(ticker)
                 subs.append(sub)
@@ -3149,9 +3143,10 @@ class IB(Generic[EmptyT]):
         values are in."""
         # IBKR's answer names an account, not necessarily the one asked
         # for ("" for the only one): one account's request at a time.
+        session = self.wrapper.subscriptions.session
         return self._startSingletonRequest(
             SingletonKey("accountValues"),
-            lambda: self.client.reqAccountUpdates(True, account),
+            lambda: session.sendAccountUpdates(self.client, account),
             args=(account,),
         )
 
@@ -3215,9 +3210,9 @@ class IB(Generic[EmptyT]):
             "DayTradesRemainingT+4,Leverage,$LEDGER:ALL"
         )
         with self._reqIdRequest(refusal=refusedAsNone) as opened:
-            sub = AccountSummarySub(reqId=opened.reqId, contract=Contract())
+            sub = AccountSummarySub(reqId=opened.reqId, contract=Contract(), tags=tags)
             with self.wrapper.subscriptions.sending(sub):
-                self.client.reqAccountSummary(opened.reqId, "All", tags)
+                sub._send(self.client)
         return opened.future
 
     def reqOpenOrdersAsync(self) -> Awaitable[list[Trade]]:
@@ -3253,8 +3248,9 @@ class IB(Generic[EmptyT]):
 
     def reqPositionsAsync(self) -> Awaitable[list[Position]]:
         """Async sibling of :meth:`reqPositions`."""
+        session = self.wrapper.subscriptions.session
         return self._startSingletonRequest(
-            SingletonKey("positions"), self.client.reqPositions
+            SingletonKey("positions"), lambda: session.sendPositions(self.client)
         )
 
     async def reqPositionsMultiAsync(
@@ -3326,7 +3322,6 @@ class IB(Generic[EmptyT]):
         bars.formatDate = formatDate
         bars.keepUpToDate = keepUpToDate
         bars.chartOptions = chartOptions or []
-        end = util.formatIBDatetime(endDateTime)
         with self._reqIdRequest(contract=contract, container=bars) as opened:
             reqId = bars.reqId = opened.reqId
             live = (
@@ -3335,18 +3330,7 @@ class IB(Generic[EmptyT]):
                 else None
             )
             with self.wrapper.subscriptions.sending(live):
-                self.client.reqHistoricalData(
-                    reqId,
-                    contract,
-                    end,
-                    durationStr,
-                    barSizeSetting,
-                    whatToShow,
-                    useRTH,
-                    formatDate,
-                    keepUpToDate,
-                    chartOptions,
-                )
+                sendHistoricalData(self.client, reqId, bars)
         future = opened.future
         task = asyncio.wait_for(future, timeout) if timeout else future
         try:

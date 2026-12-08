@@ -176,6 +176,7 @@ def test_each_subscription_is_counted_by_kind_and_by_how_it_ends() -> None:
     ib.reqPnL("DU1")
     ib.reqPnLSingle("DU1", "", 265598)
     ib.reqAccountSummaryAsync()
+    ib.reqNewsBulletins(True)
     with pytest.raises(TypeError):
         ib.reqRealTimeBars(OPTION_STR_STRIKE, 5, "TRADES", True)
 
@@ -191,6 +192,7 @@ def test_each_subscription_is_counted_by_kind_and_by_how_it_ends() -> None:
         pnl=1,
         pnlSingle=1,
         accountSummary=1,
+        newsBulletins=1,
         pooledTickers=1,
     )
     assert tickByTick is ib.ticker(STOCK)

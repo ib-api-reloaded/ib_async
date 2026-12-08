@@ -7,6 +7,8 @@ same wrapper callbacks the decoder would call.
 - :meth:`SimulatedTws.answer` sends a request's rows and its end message.
 - :meth:`SimulatedTws.refuse` sends an error for a request.
 - :meth:`SimulatedTws.bust` sends a bust event (10225).
+- :meth:`SimulatedTws.dataLost` and :meth:`SimulatedTws.dataMaintained`
+  send notices 1101 and 1102.
 - :meth:`SimulatedTws.disconnect` simulates a dropped socket.
 
 Each request the client sends is recorded as an :class:`Ask`. An ask is
@@ -96,9 +98,13 @@ REQUESTS: dict[str, bool] = {
     "reqScannerSubscription": True,
     "reqPnL": True,
     "reqPnLSingle": True,
+    # Session requests without a reqId and without an end message.
+    "reqNewsBulletins": False,
+    "reqMarketDataType": False,
 }
 # Client cancel methods, mapped to the request each one cancels.
 CANCELS: dict[str, str] = {
+    "cancelNewsBulletins": "reqNewsBulletins",
     "cancelHeadTimeStamp": "reqHeadTimeStamp",
     "cancelHistoricalData": "reqHistoricalData",
     "cancelHistoricalTicks": "reqHistoricalTicks",
@@ -150,11 +156,12 @@ class Ask:
     args: tuple[ClientArg, ...]
     answered: bool = False  # the server answered or refused it
     cancelled: bool = False  # the client cancelled it, or the socket dropped
+    lost: bool = False  # the server lost it (notice 1101)
 
     @property
     def open(self) -> bool:
-        """True if the request is not yet answered or cancelled."""
-        return not (self.answered or self.cancelled)
+        """True if the request is not yet answered, cancelled or lost."""
+        return not (self.answered or self.cancelled or self.lost)
 
 
 class SimulatedTws:
@@ -778,6 +785,32 @@ class SimulatedTws:
         self.run()
 
     # -- connection ------------------------------------------------------
+
+    def dataLost(self) -> None:
+        """TWS lost its link to IBKR and got it back without the session's
+        requests: the server forgets every open ask, then sends notice
+        1101. The socket stays up, and orders keep working."""
+        for ask in self.asks:
+            if ask.open:
+                ask.lost = True
+        self.wrapper.error(
+            -1,
+            1101,
+            "Connectivity between IB and TWS has been restored - data lost.",
+            "",
+        )
+        self.run()
+
+    def dataMaintained(self) -> None:
+        """TWS got its link to IBKR back with the session's requests kept:
+        notice 1102."""
+        self.wrapper.error(
+            -1,
+            1102,
+            "Connectivity between IB and TWS has been restored - data maintained.",
+            "",
+        )
+        self.run()
 
     def disconnect(self) -> None:
         """Drop the socket.

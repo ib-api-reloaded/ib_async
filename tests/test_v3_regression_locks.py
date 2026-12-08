@@ -25,8 +25,6 @@ from ib_async._requests import ReqIdKey
 from ib_async._server_versions import (
     MIN_SERVER_VER_PROTOBUF,
 )
-from ib_async._subscriptions import AccountSummarySub
-from ib_async.contract import Contract
 from ib_async.ibcontroller import Watchdog
 from ib_async.objects import (
     MONETARY_ACCOUNT_VALUE_TAGS,
@@ -662,59 +660,6 @@ def test_ib_disconnect_no_op_when_already_disconnected():
     result = ib.disconnect()
     assert result is None
     assert calls == []
-
-
-# ---------------------------------------------------------------------------
-# IB._backgroundTasks holds reconnect-resync task strongly
-# ---------------------------------------------------------------------------
-
-
-def test_background_tasks_strongly_references_reconnect_resync():
-    """When IBKR fires error code 1101 ("Connectivity has been restored -
-    data lost") and the connection holds an account summary subscription,
-    ``IB._onError`` spawns ``reqAccountSummaryAsync`` as a background
-    resync. Asyncio holds tasks only weakly via the loop, so storing the
-    task in ``_backgroundTasks`` is the explicit strong reference that
-    keeps it from being GC'd mid-run.
-    """
-
-    async def _run():
-        ib = ibi.IB()
-        assert isinstance(ib._backgroundTasks, set)
-        assert ib._backgroundTasks == set()
-        ib.wrapper.subscriptions.add(AccountSummarySub(reqId=7, contract=Contract()))
-
-        # Pre-set _apiReady so any internal "isConnected" gate stays
-        # quiet on the resync helper. We monkey-patch the helper to a
-        # no-op coroutine so we don't need a real wire.
-        async def fake_summary(*a, **kw):
-            return []
-
-        ib.reqAccountSummaryAsync = fake_summary  # type: ignore[method-assign]
-
-        ib._onError(
-            reqId=-1, errorCode=1101, errorString="conn restored", contract=None
-        )
-
-        # A single resync task landed in the set.
-        [task] = ib._backgroundTasks
-        assert isinstance(task, asyncio.Task)
-
-        # The done-callback removes the task once it settles, so after
-        # awaiting the set goes back to empty.
-        await task
-        assert ib._backgroundTasks == set()
-
-    asyncio.run(_run())
-
-
-def test_background_tasks_no_op_on_unrelated_error_codes():
-    """Only 1101 spawns the resync task. Other error codes (e.g. 321
-    "Server error validating an API client request") must NOT.
-    """
-    ib = ibi.IB()
-    ib._onError(reqId=-1, errorCode=321, errorString="benign", contract=None)
-    assert ib._backgroundTasks == set()
 
 
 # ---------------------------------------------------------------------------

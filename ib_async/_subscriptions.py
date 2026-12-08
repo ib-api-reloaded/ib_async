@@ -7,9 +7,12 @@ tick-by-tick, market depth, real-time bars, historical bars with
 summary.
 
 Each concrete type is self-managing — it knows its own ``reqId``,
-contract, accumulator object, and how to send its cancel — and the
-:class:`SubscriptionRegistry` owns the per-shape indexes used for
-hot-path tick dispatch and idempotent close.
+contract, accumulator object, and how to send its request and its
+cancel — and the :class:`SubscriptionRegistry` owns the per-shape
+indexes used for hot-path tick dispatch and idempotent close. The
+registry also keeps the session's requests that have no reqId
+(:class:`SessionRequests`), so it knows everything the connection asked
+IBKR to keep sending.
 
 Designed to be used only by :mod:`ib_async.wrapper`.
 """
@@ -17,10 +20,12 @@ Designed to be used only by :mod:`ib_async.wrapper`.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar
 
+from ib_async import util
+from ib_async.contract import TagValue
 from ib_async.objects import EmptyT
 from ib_async.runtime import SubscriptionState, Tally
 from ib_async.streams import (
@@ -133,6 +138,16 @@ class Subscription:
 
     # ---- subclass protocol ----------------------------------------------
 
+    def _send(self, client: Client) -> None:
+        """Send the type-specific request under ``reqId``: to subscribe,
+        and to resubscribe when IBKR stopped serving it. Override per
+        subclass."""
+        raise NotImplementedError(type(self).__name__)
+
+    def _beforeResubscribe(self) -> None:
+        """Clear what IBKR's answer to the resubscription replaces.
+        Default: nothing, since IBKR sends current values."""
+
     def _send_cancel(self, client: Client) -> None:
         """Send the type-specific cancel message. Override per subclass."""
 
@@ -225,11 +240,23 @@ class MktDataSub(Subscription, Generic[EmptyT]):
     ticker: Ticker[EmptyT] = None  # type: ignore[assignment]
     snapshot: bool = False
     genericTickList: str = ""
+    regulatorySnapshot: bool = False
+    mktDataOptions: Sequence[TagValue] = ()
 
     def stream(self) -> MarketDataStream[EmptyT] | SnapshotStream[EmptyT]:
         if self.snapshot:
             return SnapshotStream(self.reqId, self.contract, self.ticker)
         return MarketDataStream(self.reqId, self.contract, self.ticker)
+
+    def _send(self, client: Client) -> None:
+        client.reqMktData(
+            self.reqId,
+            self.contract,
+            self.genericTickList,
+            self.snapshot,
+            self.regulatorySnapshot,
+            self.mktDataOptions,
+        )
 
     def _send_cancel(self, client: Client) -> None:
         # Snapshots auto-complete on the IB side; cancelling them is a
@@ -258,9 +285,20 @@ class TickByTickSub(Subscription, Generic[EmptyT]):
 
     ticker: Ticker[EmptyT] = None  # type: ignore[assignment]
     tickType: str = ""
+    numberOfTicks: int = 0
+    ignoreSize: bool = False
 
     def stream(self) -> TickByTickStream[EmptyT]:
         return TickByTickStream(self.reqId, self.contract, self.ticker, self.tickType)
+
+    def _send(self, client: Client) -> None:
+        client.reqTickByTickData(
+            self.reqId,
+            self.contract,
+            self.tickType,
+            self.numberOfTicks,
+            self.ignoreSize,
+        )
 
     def _send_cancel(self, client: Client) -> None:
         client.cancelTickByTickData(self.reqId)
@@ -277,9 +315,25 @@ class MktDepthSub(Subscription, Generic[EmptyT]):
 
     ticker: Ticker[EmptyT] = None  # type: ignore[assignment]
     isSmartDepth: bool = False
+    numRows: int = 5
+    mktDepthOptions: Sequence[TagValue] | None = None
 
     def stream(self) -> MarketDepthStream[EmptyT]:
         return MarketDepthStream(self.reqId, self.contract, self.ticker)
+
+    def _send(self, client: Client) -> None:
+        client.reqMktDepth(
+            self.reqId,
+            self.contract,
+            self.numRows,
+            self.isSmartDepth,
+            self.mktDepthOptions,
+        )
+
+    def _beforeResubscribe(self) -> None:
+        # IBKR sends the whole book again, as inserts.
+        if self.ticker is not None:
+            self.ticker._clearFields(_DEPTH_FIELDS)
 
     def _send_cancel(self, client: Client) -> None:
         client.cancelMktDepth(self.reqId, self.isSmartDepth)
@@ -291,6 +345,24 @@ class MktDepthSub(Subscription, Generic[EmptyT]):
 # ---- bar / scanner family ---------------------------------------------------
 
 
+def sendHistoricalData(client: Client, reqId: int, bars: BarDataList) -> None:
+    """Send the historical data request ``bars`` describes, under
+    ``reqId``. A request without keepUpToDate has no subscription; with
+    it, :class:`HistoricalBarsSub` sends it the same way."""
+    client.reqHistoricalData(
+        reqId,
+        bars.contract,
+        util.formatIBDatetime(bars.endDateTime),
+        bars.durationStr,
+        bars.barSizeSetting,
+        bars.whatToShow,
+        bars.useRTH,
+        bars.formatDate,
+        bars.keepUpToDate,
+        bars.chartOptions,
+    )
+
+
 @dataclass
 class RealTimeBarsSub(Subscription):
     """``IB.reqRealTimeBars``."""
@@ -299,6 +371,17 @@ class RealTimeBarsSub(Subscription):
 
     def stream(self) -> RealTimeBarsStream:
         return RealTimeBarsStream(self.reqId, self.contract, self.bars)
+
+    def _send(self, client: Client) -> None:
+        bars = self.bars
+        client.reqRealTimeBars(
+            self.reqId,
+            bars.contract,
+            bars.barSize,
+            bars.whatToShow,
+            bars.useRTH,
+            bars.realTimeBarsOptions,
+        )
 
     def _send_cancel(self, client: Client) -> None:
         client.cancelRealTimeBars(self.reqId)
@@ -322,6 +405,14 @@ class HistoricalBarsSub(Subscription):
     def stream(self) -> HistoricalBarsStream:
         return HistoricalBarsStream(self.reqId, self.contract, self.bars)
 
+    def _send(self, client: Client) -> None:
+        sendHistoricalData(client, self.reqId, self.bars)
+
+    def _beforeResubscribe(self) -> None:
+        # IBKR answers with every bar again.
+        if self.bars is not None:
+            self.bars.clear()
+
     def _send_cancel(self, client: Client) -> None:
         client.cancelHistoricalData(self.reqId)
 
@@ -344,8 +435,22 @@ class ScannerSub(Subscription):
     def stream(self) -> ScannerStream:
         return ScannerStream(self.reqId, self.dataList)
 
+    def _send(self, client: Client) -> None:
+        dataList = self.dataList
+        client.reqScannerSubscription(
+            self.reqId,
+            dataList.subscription,
+            dataList.scannerSubscriptionOptions,
+            dataList.scannerSubscriptionFilterOptions,
+        )
+
     def _send_cancel(self, client: Client) -> None:
         client.cancelScannerSubscription(self.reqId)
+
+    def _movedTo(self, reqId: int) -> None:
+        super()._movedTo(reqId)
+        if self.dataList is not None:
+            self.dataList.reqId = reqId
 
     def _set_done(self) -> None:
         if self.dataList is not None:
@@ -366,6 +471,9 @@ class PnLSub(Subscription):
     def stream(self) -> PnLStream:
         return PnLStream(self.reqId, self.account, self.modelCode, self.pnl)
 
+    def _send(self, client: Client) -> None:
+        client.reqPnL(self.reqId, self.account, self.modelCode)
+
     def _send_cancel(self, client: Client) -> None:
         client.cancelPnL(self.reqId)
 
@@ -376,8 +484,13 @@ class AccountSummarySub(Subscription):
     cancelled and allows only two at a time, so there is at most one per
     connection."""
 
+    tags: str = ""
+
     def stream(self) -> AccountSummaryStream:
         return AccountSummaryStream(self.reqId)
+
+    def _send(self, client: Client) -> None:
+        client.reqAccountSummary(self.reqId, "All", self.tags)
 
     def _send_cancel(self, client: Client) -> None:
         client.cancelAccountSummary(self.reqId)
@@ -397,8 +510,69 @@ class PnLSingleSub(Subscription):
             self.reqId, self.contract, self.account, self.modelCode, self.pnlSingle
         )
 
+    def _send(self, client: Client) -> None:
+        client.reqPnLSingle(self.reqId, self.account, self.modelCode, self.conId)
+
     def _send_cancel(self, client: Client) -> None:
         client.cancelPnLSingle(self.reqId)
+
+
+# ---- session requests -------------------------------------------------------
+
+
+@dataclass(slots=True)
+class SessionRequests:
+    """The session's requests that IBKR keeps answering and that have no
+    reqId. Each is sent through here, so the connection knows what it
+    asked for when IBKR loses it (notice 1101).
+
+    Account updates and positions are the framework's: connect starts
+    them and the user cannot cancel them. News bulletins and the market
+    data type are the user's."""
+
+    # The account whose updates are subscribed, or None.
+    accountUpdates: str | None = None
+    positions: bool = False
+    # allMessages of the news bulletin subscription, or None.
+    newsBulletins: bool | None = None
+    # The market data type the user set, or None.
+    marketDataType: int | None = None
+
+    def sendAccountUpdates(self, client: Client, account: str) -> None:
+        client.reqAccountUpdates(True, account)
+        self.accountUpdates = account
+
+    def sendPositions(self, client: Client) -> None:
+        client.reqPositions()
+        self.positions = True
+
+    def sendNewsBulletins(self, client: Client, allMessages: bool) -> None:
+        client.reqNewsBulletins(allMessages)
+        self.newsBulletins = allMessages
+
+    def cancelNewsBulletins(self, client: Client) -> None:
+        client.cancelNewsBulletins()
+        self.newsBulletins = None
+
+    def sendMarketDataType(self, client: Client, marketDataType: int) -> None:
+        client.reqMarketDataType(marketDataType)
+        self.marketDataType = marketDataType
+
+    def resubscribeFramework(self, client: Client) -> None:
+        """Resubscribe to the account updates and positions the session
+        subscribed to."""
+        if self.accountUpdates is not None:
+            self.sendAccountUpdates(client, self.accountUpdates)
+        if self.positions:
+            self.sendPositions(client)
+
+    def resubscribeUser(self, client: Client) -> None:
+        """Re-request the market data type and the news bulletin
+        subscription the user set."""
+        if self.marketDataType is not None:
+            self.sendMarketDataType(client, self.marketDataType)
+        if self.newsBulletins is not None:
+            self.sendNewsBulletins(client, self.newsBulletins)
 
 
 # --------------------------------------------------------------------------
@@ -455,6 +629,8 @@ class SubscriptionRegistry(Generic[EmptyT]):
     )
     # The account summary subscription, if one is live.
     _account_summary: AccountSummarySub | None = field(default=None, init=False)
+    # The session's requests without a reqId.
+    session: SessionRequests = field(default_factory=SessionRequests, init=False)
 
     # ---- registration ---------------------------------------------------
 
@@ -860,6 +1036,7 @@ class SubscriptionRegistry(Generic[EmptyT]):
             pnl=pnl,
             pnlSingle=pnlSingle,
             accountSummary=int(self._account_summary is not None),
+            newsBulletins=int(self.session.newsBulletins is not None),
             pooledTickers=len(self._tickers),
         )
 

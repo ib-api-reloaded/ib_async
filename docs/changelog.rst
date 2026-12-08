@@ -1,6 +1,48 @@
 ``ib_async`` Changelog
 ======================
 
+3.2
+---
+
+Version 3.2.0 (Unreleased)
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**Added**
+
+* **Resubscribing after notice 1101.** IBKR sends notice 1101
+  ("restored - data lost") when TWS's link to IBKR comes back without
+  the session's subscriptions, and asks for market and account data
+  subscriptions to be requested again. ib_async has always left that to
+  the application: until it resubscribed, market data, tick-by-tick,
+  depth, bars, scanners and PnL received nothing while ``ib.streams()``
+  still listed them, and ``portfolio()`` and ``accountValues()``
+  stopped updating. After notice 1101, ib_async now resubscribes to the
+  account updates and positions it keeps up. With
+  ``IB(resubscribeOnDataLoss=True)``, the default, it also resubscribes
+  to every live subscription and re-requests the news bulletins and
+  market data type the application set. Each resubscription cancels the
+  old reqId and requests under a new one; a Ticker keeps its values
+  until IBKR sends new ones, a depth book starts over, and
+  kept-up-to-date bars are refilled. With
+  ``IB(resubscribeOnDataLoss=False)``, the application's subscriptions
+  stay as IBKR left them, as before. Requests that were in flight,
+  orders included, are never re-requested: the client cannot know
+  whether IBKR received them. Notice 1102 ("data maintained") requests
+  nothing, and the ``Watchdog``, which reconnects on notice 1100, works
+  as before. (:issue:`272`)
+* ``runtimeState().counters.subscriptionsResubscribed`` counts
+  resubscriptions under a new reqId (after notice 1101 or a bust
+  event), and ``runtimeState().subscriptions.newsBulletins`` shows the
+  news bulletin subscription.
+
+**Internal**
+
+* Each subscription requests itself, as it cancels itself, so a first
+  request and a resubscription after notice 1101 or a bust event run
+  the same code. ``Wrapper.resubscribe`` resubscribes one, and the
+  registry keeps the session's requests that have no reqId (account
+  updates, positions, news bulletins, the market data type).
+
 3.1
 ---
 

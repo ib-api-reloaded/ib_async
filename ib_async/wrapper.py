@@ -32,6 +32,7 @@ from ib_async._subscriptions import (
     PnLSub,
     RealTimeBarsSub,
     ScannerSub,
+    Subscription,
     SubscriptionRegistry,
 )
 from ib_async.contract import (
@@ -510,12 +511,12 @@ def _sameExecution(earlier: Fill, fill: Fill) -> bool:
 #   1102 - "Connectivity between IB and TWS has been restored - data maintained."
 # These arrive on TWS daily reset boundaries and short network hiccups; they
 # are advisory, not errors. The Watchdog in ``ibcontroller`` reacts to 1100
-# (forces a reconnect) and ``IB._onError`` to 1101 (sends again the account
-# summary subscription it holds). Promote them to warnings so the log level
-# reflects their informational nature; the wire path still emits
-# ``errorEvent`` for any subscriber that wants the raw stream. 1300 ("TWS
-# socket port has been reset") stays an error because the connection is
-# actually torn down.
+# (forces a reconnect) and ``IB._onError`` to 1101 (resubscribes, see
+# Wrapper.restoreAfterDataLoss). Promote them to
+# warnings so the log level reflects their informational nature; the wire
+# path still emits ``errorEvent`` for any subscriber that wants the raw
+# stream. 1300 ("TWS socket port has been reset") stays an error because
+# the connection is actually torn down.
 # 10090 and 10091: part of the requested market data is not subscribed.
 # IBKR still sends the rest, and a snapshot still ends with
 # tickSnapshotEnd.
@@ -1568,7 +1569,7 @@ class Wrapper(Generic[EmptyT]):
             return
         self.pendingTickers.add(ticker)
 
-    def realtimeBar(self, reqId: int, bar: RealTimeBar):
+    def realtimeBar(self, reqId: int, bar: RealTimeBar) -> None:
         sub = self.subscriptions.get_sub(reqId)
         if not isinstance(sub, RealTimeBarsSub):
             return
@@ -2637,56 +2638,13 @@ class Wrapper(Generic[EmptyT]):
                 ]
                 self.pendingTickers.add(ticker)
         elif errorCode == 10225:
-            # Bust event occurred, current subscription is deactivated.
-            # Re-subscribe immediately so bars keep flowing, under a fresh
-            # reqId: whatever IBKR still sends for the old one (such as its
-            # reply to the cancel) then answers nothing.
+            # Bust event: IBKR deactivated the bar subscription.
+            # Resubscribe so bars keep flowing.
             sub = self.subscriptions.get_sub(reqId)
-            newReqId = 0
             if isinstance(sub, RealTimeBarsSub | HistoricalBarsSub):
-                newReqId = self.ib.client.getReqId()
-                self.subscriptions.move(sub, newReqId)
+                self.resubscribe(sub)
                 self._logger.info(
-                    "Bust event: reqId %s sent again as %s", reqId, newReqId
-                )
-            if isinstance(sub, RealTimeBarsSub):
-                rtBars = sub.bars
-                self.ib.client.cancelRealTimeBars(reqId)
-                self.ib.client.reqRealTimeBars(
-                    newReqId,
-                    rtBars.contract,
-                    rtBars.barSize,
-                    rtBars.whatToShow,
-                    rtBars.useRTH,
-                    rtBars.realTimeBarsOptions,
-                )
-            elif isinstance(sub, HistoricalBarsSub):
-                hBars = sub.bars
-                # The answer starts over: the request awaiting it (or, once
-                # answered, a new one nobody awaits) fills the bars afresh.
-                hBars.clear()
-                moved = self.requests.move(ReqIdKey(reqId), ReqIdKey(newReqId))
-                if moved is None:
-                    unawaited = self.requests.open(
-                        ReqIdKey(newReqId),
-                        container=hBars,
-                        refusal=refusedAsNone,
-                    ).future
-                    unawaited.add_done_callback(
-                        lambda future: self._refilled(hBars, future)
-                    )
-                self.ib.client.cancelHistoricalData(reqId)
-                self.ib.client.reqHistoricalData(
-                    newReqId,
-                    hBars.contract,
-                    hBars.endDateTime,
-                    hBars.durationStr,
-                    hBars.barSizeSetting,
-                    hBars.whatToShow,
-                    hBars.useRTH,
-                    hBars.formatDate,
-                    hBars.keepUpToDate,
-                    hBars.chartOptions,
+                    "Bust event: reqId %s resubscribed as %s", reqId, sub.reqId
                 )
 
         # A snapshot terminates on EITHER tickSnapshotEnd (success) or a
@@ -2729,10 +2687,61 @@ class Wrapper(Generic[EmptyT]):
         if stream is not None:
             self.ib.streamErrorEvent.emit(stream, errorCode, errorString, ended)
 
+    def resubscribe(self, sub: Subscription) -> None:
+        """Resubscribe ``sub`` under a new reqId, after IBKR stopped serving
+        it: cancel the old reqId, move the subscription and any request
+        awaiting its answer to the new one, clear what IBKR's answer
+        replaces, and request. Whatever IBKR still sends for the old reqId,
+        such as its reply to the cancel, then answers nothing. The cancel
+        comes first, so a request IBKR did still serve ends too."""
+        client = self.ib.client
+        oldKey = ReqIdKey(sub.reqId)
+        sub._send_cancel(client)
+        newReqId = client.getReqId()
+        self.subscriptions.move(sub, newReqId)
+        sub._beforeResubscribe()
+        moved = self.requests.move(oldKey, ReqIdKey(newReqId))
+        if moved is None and isinstance(sub, HistoricalBarsSub):
+            # The bars were answered: a request nobody awaits collects the
+            # refill, and its end announces the bars as an update.
+            bars = sub.bars
+            refill = self.requests.open(
+                ReqIdKey(newReqId), container=bars, refusal=refusedAsNone
+            ).future
+            refill.add_done_callback(lambda future: self._refilled(bars, future))
+        sub._send(client)
+        self.tally.subscriptionsResubscribed += 1
+
+    def restoreAfterDataLoss(self, userState: bool) -> None:
+        """IBKR lost the session's subscriptions (notice 1101). Resubscribe
+        to the account updates and positions the session keeps up, and with
+        ``userState`` re-request the market data type and news bulletins the
+        user set and resubscribe to every live subscription. Requests that
+        were in flight are not re-requested: the client cannot know whether
+        IBKR received them."""
+        client = self.ib.client
+        session = self.subscriptions.session
+        session.resubscribeFramework(client)
+        if not userState:
+            self._logger.info(
+                "1101: resubscribed to account updates and positions; "
+                "the application's subscriptions stay as IBKR left them "
+                "(resubscribeOnDataLoss is off)"
+            )
+            return
+        session.resubscribeUser(client)
+        subs = list(self.subscriptions)
+        for sub in subs:
+            self.resubscribe(sub)
+        self._logger.info(
+            "1101: resubscribed to account updates, positions and %d subscriptions",
+            len(subs),
+        )
+
     def _refilled(
         self, bars: BarDataList, refill: asyncio.Future[BarDataList | None]
     ) -> None:
-        """A bust event's refill of answered ``bars`` has ended: announce
+        """A resent subscription's refill of answered ``bars`` has ended: announce
         the bars, replaced, as an update (nobody awaits the refill), when
         it was answered; refused (None), cancelled or failed, there is
         nothing to announce."""

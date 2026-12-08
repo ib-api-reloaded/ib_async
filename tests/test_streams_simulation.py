@@ -4,7 +4,8 @@ Hypothesis subscribes to real-time bars, PnL by account and model, PnL for
 single positions, and market scans, and cancels and resubscribes them. The
 simulated TWS sends bars, PnL updates and scan results on live and
 cancelled reqIds, sends bust events for bars, reports a scan with no
-results, and drops the socket.
+results, loses every subscription (notice 1101, after which the client
+resubscribes to each), and drops the socket.
 
 After each step the test checks the following:
 
@@ -262,6 +263,38 @@ class StreamSimulation(RuleBasedStateMachine):
         assert ("cancelRealTimeBars", old) in self.tws.cancels
         assert bars.reqId == resent.reqId
         stream.ask = resent
+
+    @rule()
+    def data_lost(self) -> None:
+        """TWS loses its link to IBKR and gets it back without the
+        subscriptions (notice 1101). The client cancels each old reqId and
+        resubscribes to each live subscription under a new one; each object
+        keeps its identity and goes on updating."""
+        if not self.tws.connected:
+            return
+        live = self.live()
+        before = len(self.tws.asks)
+        self.tws.dataLost()
+        resent = self.tws.asks[before:]
+        assert len(resent) == len(live)
+        registry = self.tws.wrapper.subscriptions
+        for stream in live:
+            obj = stream.obj
+            if isinstance(obj, ibi.RealTimeBarList | ibi.ScanDataList):
+                reqId = obj.reqId
+            elif isinstance(obj, ibi.PnL):
+                pnlSub = registry.get_pnl(*stream.key)
+                assert pnlSub is not None
+                reqId = pnlSub.reqId
+            else:
+                singleSub = registry.get_pnl_single(*stream.key)
+                assert singleSub is not None
+                reqId = singleSub.reqId
+            [again] = [a for a in resent if a.reqId == reqId]
+            assert again.kind == stream.ask.kind
+            assert again.args[1:] == stream.ask.args[1:]
+            assert stream.ask.cancelled
+            stream.ask = again
 
     @rule(data=st.data())
     def scan_has_no_results(self, data: st.DataObject) -> None:

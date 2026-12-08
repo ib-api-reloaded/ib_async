@@ -59,6 +59,7 @@ class Tally:
     subscriptionsNotSent: int = 0
     subscriptionsRefused: int = 0
     subscriptionsDisconnected: int = 0
+    subscriptionsResubscribed: int = 0
     errors: dict[int, int] = field(default_factory=dict)
     warnings: dict[int, int] = field(default_factory=dict)
 
@@ -153,6 +154,10 @@ class Counters:
     subscriptionsRefused: int
     #: Subscriptions a disconnect ended.
     subscriptionsDisconnected: int
+    #: Resubscriptions under a new reqId because IBKR stopped serving a
+    #: subscription (notice 1101, a bust event). Not a way to end: the
+    #: subscription goes on.
+    subscriptionsResubscribed: int
     #: Error messages by code.
     errors: tuple[CodeCount, ...]
     #: Warning and notice messages by code.
@@ -230,6 +235,8 @@ class SubscriptionState:
     pnlSingle: int
     #: The account summary subscription: 0 or 1.
     accountSummary: int
+    #: The news bulletin subscription: 0 or 1.
+    newsBulletins: int
     #: Live Tickers, those a stream feeds (IB.tickers()).
     pooledTickers: int
 
