@@ -586,15 +586,12 @@ def test_tag_values_are_checked_against_their_kind() -> None:
     ):
         ib_async.ComboRouting(legInPriority=True)
     with pytest.raises(OrderTypeError, match="displaySize must be a whole number"):
-        # Deliberately ill-typed: the refusal of a fraction is the test.
-        ib_async.DarkIce(displaySize=10.5)  # type: ignore[arg-type]
-    # DarkIce takes a whole-valued float at run time; its annotation says int.
-    assert ib_async.DarkIce(displaySize=100.0).params[0].value == "100"  # type: ignore[arg-type]
+        ib_async.DarkIce(displaySize=10.5)
+    assert ib_async.DarkIce(displaySize=100.0).params[0].value == "100"
     with pytest.raises(OrderTypeError, match="noTakeLiq must be a bool, not 1"):
         # Deliberately ill-typed: the refusal of an int for a bool is the test.
         ib_async.Vwap(noTakeLiq=1)  # type: ignore[arg-type]
-    # Vwap takes a Decimal at run time; its annotation says float.
-    assert ib_async.Vwap(maxPctVol=Decimal("0.2")).params == (  # type: ignore[arg-type]
+    assert ib_async.Vwap(maxPctVol=Decimal("0.2")).params == (
         TagValue("maxPctVol", "0.2"),
     )
 
@@ -883,9 +880,9 @@ def test_catalog_entries_check_their_parameters() -> None:
     ("make", "message"),
     [
         (lambda: ib_async.DiscretionaryOrder("BUY", 100, 50, math.nan), "finite"),
-        # Deliberately ill-typed: the refusal of a string and a fraction.
+        # Deliberately ill-typed: the refusal of a string is the test.
         (lambda: ib_async.DiscretionaryOrder("BUY", 100, 50, "0.05"), "finite number"),  # type: ignore[arg-type]
-        (lambda: ib_async.PegBestOrder("BUY", 100, 50, 100.5, 100, 0.01), "whole"),  # type: ignore[arg-type]
+        (lambda: ib_async.PegBestOrder("BUY", 100, 50, 100.5, 100, 0.01), "whole"),
         (lambda: LimitOrder("BUY", 100, 50, minQty=math.nan), "whole"),
         (lambda: LimitOrder("BUY", 100, 50, displaySize="x"), "whole"),
     ],
@@ -898,8 +895,7 @@ def test_every_numeric_field_takes_only_its_kind_of_number(
 
 
 def test_a_float_field_holds_a_float() -> None:
-    # DiscretionaryOrder takes a Decimal at run time; its annotation says float.
-    order = ib_async.DiscretionaryOrder("BUY", 100, 50, Decimal("0.05"))  # type: ignore[arg-type]
+    order = ib_async.DiscretionaryOrder("BUY", 100, 50, Decimal("0.05"))
     assert order.discretionaryAmt == 0.05
 
 
@@ -943,17 +939,15 @@ def test_an_order_type_cannot_redefine_what_build_sets() -> None:
 def test_numbers_are_recognized_by_kind() -> None:
     """A whole-valued float or Decimal is a whole number, taken exactly; a
     Decimal is a float field's or a float tag's finite number."""
-    # The constructors take these at run time; their annotations say int
-    # for a whole number and float for a float.
-    order = ib_async.PegBestOrder("BUY", 100, 50, 100.0, Decimal(100), 0.01)  # type: ignore[arg-type]
+    order = ib_async.PegBestOrder("BUY", 100, 50, 100.0, Decimal(100), 0.01)
     assert (order.minTradeQty, order.minCompeteSize) == (100, 100)
-    assert ib_async.VolatilityOrder("BUY", 1, 25, 2.0).volatilityType == 2  # type: ignore[arg-type]
-    assert ib_async.ComboRouting(legInPriority=0.0).params == (  # type: ignore[arg-type]
+    assert ib_async.VolatilityOrder("BUY", 1, 25, 2.0).volatilityType == 2
+    assert ib_async.ComboRouting(legInPriority=0.0).params == (
         TagValue("LeginPrio", "0"),
     )
-    algo = ib_async.AccumulateDistribute(componentSize=Decimal(2**53 + 1))  # type: ignore[arg-type]
+    algo = ib_async.AccumulateDistribute(componentSize=Decimal(2**53 + 1))
     assert TagValue("componentSize", str(2**53 + 1)) in algo.params
-    assert ib_async.Vwap(maxPctVol=Decimal("0.25")).params == (  # type: ignore[arg-type]
+    assert ib_async.Vwap(maxPctVol=Decimal("0.25")).params == (
         TagValue("maxPctVol", "0.25"),
     )
 

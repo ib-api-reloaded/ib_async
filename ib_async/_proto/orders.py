@@ -648,30 +648,30 @@ def _decodeConditions(
         # when the wire didn't ship a value — matches the dataclass
         # default and keeps behavior stable across older proto payloads.
         if cp.HasField("isConjunctionConnection"):
-            c.conjunction = "a" if cp.isConjunctionConnection else "o"  # type: ignore[attr-defined]
+            c.conjunction = "a" if cp.isConjunctionConnection else "o"
         if cp.HasField("isMore") and hasattr(c, "isMore"):
-            c.isMore = cp.isMore  # type: ignore[attr-defined]
+            c.isMore = cp.isMore
         if cp.HasField("conId") and hasattr(c, "conId"):
-            c.conId = cp.conId  # type: ignore[attr-defined]
+            c.conId = cp.conId
         # Wire field is ``exchange``; domain attribute is ``exch``.
         if cp.HasField("exchange") and hasattr(c, "exch"):
-            c.exch = cp.exchange  # type: ignore[attr-defined]
+            c.exch = cp.exchange
         if cp.HasField("symbol") and hasattr(c, "symbol"):
-            c.symbol = cp.symbol  # type: ignore[attr-defined]
+            c.symbol = cp.symbol
         if cp.HasField("secType") and hasattr(c, "secType"):
-            c.secType = cp.secType  # type: ignore[attr-defined]
+            c.secType = cp.secType
         if cp.HasField("percent") and hasattr(c, "percent"):
-            c.percent = cp.percent  # type: ignore[attr-defined]
+            c.percent = cp.percent
         if cp.HasField("changePercent") and hasattr(c, "changePercent"):
-            c.changePercent = cp.changePercent  # type: ignore[attr-defined]
+            c.changePercent = cp.changePercent
         if cp.HasField("price") and hasattr(c, "price"):
-            c.price = cp.price  # type: ignore[attr-defined]
+            c.price = cp.price
         if cp.HasField("triggerMethod") and hasattr(c, "triggerMethod"):
-            c.triggerMethod = cp.triggerMethod  # type: ignore[attr-defined]
+            c.triggerMethod = cp.triggerMethod
         if cp.HasField("time") and hasattr(c, "time"):
-            c.time = cp.time  # type: ignore[attr-defined]
+            c.time = cp.time
         if cp.HasField("volume") and hasattr(c, "volume"):
-            c.volume = cp.volume  # type: ignore[attr-defined]
+            c.volume = cp.volume
         out.append(c)
     return out
 

@@ -927,7 +927,7 @@ async def test_ibc_terminate_async_escalates_to_sigkill_on_timeout() -> None:
     try:
         await ibc.terminateAsync()
     finally:
-        ibc_mod.asyncio.wait_for = real_wait_for  # type: ignore[assignment]
+        ibc_mod.asyncio.wait_for = real_wait_for
 
     # SIGTERM was sent first.
     assert calls["terminate"] == 1

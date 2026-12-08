@@ -30,7 +30,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from types import MappingProxyType
-from typing import ClassVar, Protocol
+from typing import ClassVar, Protocol, TypeAlias
 
 from ..contract import TagValue
 from ..order import (
@@ -156,6 +156,13 @@ class Kind(enum.StrEnum):
 
 # The kinds of a tag value.
 _TAG_KINDS = frozenset({Kind.BOOL, Kind.INT, Kind.FLOAT, Kind.STR})
+
+
+#: What a constructor's whole-number parameter takes: an int, or a float
+#: or Decimal with a whole value (100.0, Decimal(100)); stored as an int.
+WholeNumber: TypeAlias = int | float | Decimal
+#: What a constructor's real-number parameter takes; stored as a float.
+RealNumber: TypeAlias = float | Decimal
 
 
 def _realNumber(value: OrderValue) -> float | None:

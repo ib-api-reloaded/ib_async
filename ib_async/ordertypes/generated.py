@@ -19,7 +19,9 @@ from .catalog import ALGO_SPECS, COMBO_ROUTING, SPECS
 from .spec import (
     Adjustment,
     Algo,
+    RealNumber,
     Routing,
+    WholeNumber,
     build,
     buildAlgo,
     buildRouting,
@@ -1062,7 +1064,7 @@ def DiscretionaryOrder(
     action: str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
-    discretionaryAmt: float,
+    discretionaryAmt: RealNumber,
     *,
     algo: Algo | None = None,
     routing: Routing | None = None,
@@ -1274,8 +1276,8 @@ def PegBestOrder(
     action: str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
-    minTradeQty: int,
-    minCompeteSize: int,
+    minTradeQty: WholeNumber,
+    minCompeteSize: WholeNumber,
     competeAgainstBestOffset: Decimal | float | str,
     *,
     algo: Algo | None = None,
@@ -1323,8 +1325,8 @@ def PegBestUpToMidOrder(
     action: str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
-    minTradeQty: int,
-    minCompeteSize: int,
+    minTradeQty: WholeNumber,
+    minCompeteSize: WholeNumber,
     midOffsetAtWhole: Decimal | float | str,
     midOffsetAtHalf: Decimal | float | str,
     *,
@@ -1419,7 +1421,7 @@ def PegMidOrder(
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     *,
-    minTradeQty: int | None = None,
+    minTradeQty: WholeNumber | None = None,
     midOffsetAtWhole: Decimal | float | str | None = None,
     midOffsetAtHalf: Decimal | float | str | None = None,
     algo: Algo | None = None,
@@ -1589,7 +1591,7 @@ def VolatilityOrder(
     action: str,
     totalQuantity: Decimal | float | str,
     volatility: Decimal | float | str,
-    volatilityType: int,
+    volatilityType: WholeNumber,
     *,
     algo: Algo | None = None,
     routing: Routing | None = None,
@@ -1634,8 +1636,8 @@ def PeggedToBenchmarkOrder(
     startingPrice: Decimal | float | str,
     referenceContractId: ConId,
     referenceExchangeId: str,
-    peggedChangeAmount: float,
-    referenceChangeAmount: float,
+    peggedChangeAmount: RealNumber,
+    referenceChangeAmount: RealNumber,
     *,
     isPeggedChangeAmountDecrease: bool | None = None,
     stockRefPrice: Decimal | float | str | None = None,
@@ -1723,7 +1725,7 @@ def Adaptive(
 
 def ArrivalPrice(
     *,
-    maxPctVol: float | None = None,
+    maxPctVol: RealNumber | None = None,
     riskAversion: Literal["Get Done", "Aggressive", "Neutral", "Passive"] | None = None,
     startTime: str | None = None,
     endTime: str | None = None,
@@ -1767,7 +1769,7 @@ def ArrivalPrice(
 
 def DarkIce(
     *,
-    displaySize: int | None = None,
+    displaySize: WholeNumber | None = None,
     startTime: str | None = None,
     endTime: str | None = None,
     allowPastEndTime: bool | None = None,
@@ -1805,7 +1807,7 @@ def DarkIce(
 
 def PercentOfVolume(
     *,
-    pctVol: float | None = None,
+    pctVol: RealNumber | None = None,
     startTime: str | None = None,
     endTime: str | None = None,
     noTakeLiq: bool | None = None,
@@ -1842,10 +1844,10 @@ def PercentOfVolume(
 
 def PriceVariantPercentOfVolume(
     *,
-    pctVol: float | None = None,
-    deltaPctVol: float | None = None,
-    minPctVol4Px: float | None = None,
-    maxPctVol4Px: float | None = None,
+    pctVol: RealNumber | None = None,
+    deltaPctVol: RealNumber | None = None,
+    minPctVol4Px: RealNumber | None = None,
+    maxPctVol4Px: RealNumber | None = None,
     startTime: str | None = None,
     endTime: str | None = None,
     noTakeLiq: bool | None = None,
@@ -1890,8 +1892,8 @@ def PriceVariantPercentOfVolume(
 
 def SizeVariantPercentOfVolume(
     *,
-    startPctVol: float | None = None,
-    endPctVol: float | None = None,
+    startPctVol: RealNumber | None = None,
+    endPctVol: RealNumber | None = None,
     startTime: str | None = None,
     endTime: str | None = None,
     noTakeLiq: bool | None = None,
@@ -1931,8 +1933,8 @@ def SizeVariantPercentOfVolume(
 
 def TimeVariantPercentOfVolume(
     *,
-    startPctVol: float | None = None,
-    endPctVol: float | None = None,
+    startPctVol: RealNumber | None = None,
+    endPctVol: RealNumber | None = None,
     startTime: str | None = None,
     endTime: str | None = None,
     noTakeLiq: bool | None = None,
@@ -2014,7 +2016,7 @@ def Twap(
 
 def Vwap(
     *,
-    maxPctVol: float | None = None,
+    maxPctVol: RealNumber | None = None,
     startTime: str | None = None,
     endTime: str | None = None,
     allowPastEndTime: bool | None = None,
@@ -2058,7 +2060,7 @@ def Vwap(
 
 def BalanceImpactRisk(
     *,
-    maxPctVol: float | None = None,
+    maxPctVol: RealNumber | None = None,
     riskAversion: Literal["Get Done", "Aggressive", "Neutral", "Passive"] | None = None,
     forceCompletion: bool | None = None,
 ) -> Algo:
@@ -2090,7 +2092,7 @@ def BalanceImpactRisk(
 
 def MinimiseImpact(
     *,
-    maxPctVol: float | None = None,
+    maxPctVol: RealNumber | None = None,
 ) -> Algo:
     """
     Minimise Impact (``MinImpact``): For options: minimizes market impact.
@@ -2110,7 +2112,7 @@ def MinimiseImpact(
 
 def ClosePrice(
     *,
-    maxPctVol: float | None = None,
+    maxPctVol: RealNumber | None = None,
     riskAversion: Literal["Get Done", "Aggressive", "Neutral", "Passive"] | None = None,
     startTime: str | None = None,
     forceCompletion: bool | None = None,
@@ -2146,11 +2148,11 @@ def ClosePrice(
 
 def AccumulateDistribute(
     *,
-    componentSize: int | None = None,
-    timeBetweenOrders: int | None = None,
+    componentSize: WholeNumber | None = None,
+    timeBetweenOrders: WholeNumber | None = None,
     randomizeTime20: bool | None = None,
     randomizeSize55: bool | None = None,
-    giveUp: int | None = None,
+    giveUp: WholeNumber | None = None,
     catchUp: bool | None = None,
     waitForFill: bool | None = None,
     startTime: str | None = None,
@@ -2199,7 +2201,7 @@ def AccumulateDistribute(
 def ComboRouting(
     *,
     nonGuaranteed: bool | None = None,
-    legInPriority: int | None = None,
+    legInPriority: WholeNumber | None = None,
     dontLegInNext: bool | None = None,
 ) -> Routing:
     """

@@ -507,6 +507,9 @@ class _Whole:
     def __int__(self) -> int:
         return self.value
 
+    def __index__(self) -> int:
+        return self.value
+
 
 class _Single:
     """A real number type that is not float, as numpy's float32 is: it
@@ -529,12 +532,13 @@ def test_bar_sizes_take_any_real_number_type_exactly() -> None:
     """A size computed with numpy (a median volume as an int64) is a
     size; a whole number or a Decimal is taken exactly, and any other
     number as it prints, as an Order's numbers are."""
-    # Deliberately ill-typed: the annotations name int and float, and the
-    # bars take any numbers.Integral and numbers.Real at run time.
+    # Deliberately ill-typed: a volume is annotated Decimal | float (numpy's
+    # float64 is a float), and takes any numbers.Real at run time.
     assert VolumeBars(_Whole(10_000))._volume == Decimal(10_000)  # type: ignore[arg-type]
     assert VolumeBars(Decimal("2500.5"))._volume == Decimal("2500.5")
     assert VolumeBars(_Single())._volume == Decimal("0.1")  # type: ignore[arg-type]
-    tickBars = TickBars(_Whole(3), maxBars=_Whole(2))  # type: ignore[arg-type]
+    # A count takes any integer type with __index__, as numpy's have.
+    tickBars = TickBars(_Whole(3), maxBars=_Whole(2))
     assert (tickBars._count, tickBars.maxBars) == (3, 2)
     assert type(tickBars._count) is int and type(tickBars.maxBars) is int
 

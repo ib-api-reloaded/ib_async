@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from enum import IntEnum
-from typing import ClassVar, Generic
+from typing import ClassVar, Generic, SupportsIndex
 
 from eventkit import Event, Op, event_class
 
@@ -519,7 +519,7 @@ class Tickfilter(Op):
                     size if defaults.isSize(size) else None,
                 )
 
-    def timebars(self, timer: Event, maxBars: int | None = None) -> TimeBars:
+    def timebars(self, timer: Event, maxBars: SupportsIndex | None = None) -> TimeBars:
         """
         Aggregate the ticks into bars of equal time: a bar completes, and
         the next starts, on each event of ``timer``, whose value is the new
@@ -542,7 +542,9 @@ class Tickfilter(Op):
         """
         return TimeBars(timer, self, maxBars)
 
-    def tickbars(self, count: int, maxBars: int | None = None) -> TickBars:
+    def tickbars(
+        self, count: SupportsIndex, maxBars: SupportsIndex | None = None
+    ) -> TickBars:
         """
         Aggregate the ticks into bars of ``count`` ticks each.
 
@@ -558,7 +560,7 @@ class Tickfilter(Op):
         return TickBars(count, self, maxBars)
 
     def volumebars(
-        self, volume: Decimal | float, maxBars: int | None = None
+        self, volume: Decimal | float, maxBars: SupportsIndex | None = None
     ) -> VolumeBars:
         """
         Aggregate the ticks into bars of at least ``volume`` each: a bar
@@ -609,9 +611,10 @@ class BarList(list[RealTimeBar]):
         return id(self)
 
 
-def _wholeCount(value: int) -> int | None:
+def _wholeCount(value: SupportsIndex) -> int | None:
     """``value`` as an int when it is a whole number (an int, numpy's; a
-    bool is not), at least 1; else None."""
+    bool is not), at least 1; else None. ``SupportsIndex`` names what
+    numpy's integers share with int; the check is numbers.Integral."""
     if isinstance(value, bool) or not isinstance(value, numbers.Integral):
         return None
     count = int(value)
@@ -706,7 +709,9 @@ class _Bars(Op):
     # until its first tick.
     _lastClose: Decimal | None
 
-    def __init__(self, source: Event | None = None, maxBars: int | None = None) -> None:
+    def __init__(
+        self, source: Event | None = None, maxBars: SupportsIndex | None = None
+    ) -> None:
         Op.__init__(self)
         self.bars = BarList()
         self.maxBars = maxBars
@@ -725,7 +730,7 @@ class _Bars(Op):
         return self._maxBars
 
     @maxBars.setter
-    def maxBars(self, maxBars: int | None) -> None:
+    def maxBars(self, maxBars: SupportsIndex | None) -> None:
         count = None if maxBars is None else _wholeCount(maxBars)
         if maxBars is not None and count is None:
             raise ValueError(
@@ -805,7 +810,10 @@ class TimeBars(_Bars):
     _timer: Event | None
 
     def __init__(
-        self, timer: Event, source: Event | None = None, maxBars: int | None = None
+        self,
+        timer: Event,
+        source: Event | None = None,
+        maxBars: SupportsIndex | None = None,
     ) -> None:
         _Bars.__init__(self, None, maxBars)
         self._timer = None
@@ -863,7 +871,10 @@ class TickBars(_Bars):
     _count: int
 
     def __init__(
-        self, count: int, source: Event | None = None, maxBars: int | None = None
+        self,
+        count: SupportsIndex,
+        source: Event | None = None,
+        maxBars: SupportsIndex | None = None,
     ) -> None:
         ticks = _wholeCount(count)
         if ticks is None:
@@ -887,7 +898,7 @@ class VolumeBars(_Bars):
         self,
         volume: Decimal | float,
         source: Event | None = None,
-        maxBars: int | None = None,
+        maxBars: SupportsIndex | None = None,
     ) -> None:
         positive = _positiveVolume(volume)
         if positive is None:

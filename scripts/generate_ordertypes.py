@@ -55,14 +55,24 @@ FIELD_TYPES = {f.name: str(f.type) for f in dataclasses.fields(Order)}
 QUANTITY = "Decimal | float | str"
 
 
-KIND_TYPES = {Kind.BOOL: "bool", Kind.INT: "int", Kind.FLOAT: "float", Kind.STR: "str"}
+KIND_TYPES = {
+    Kind.BOOL: "bool",
+    Kind.INT: "WholeNumber",
+    Kind.FLOAT: "RealNumber",
+    Kind.STR: "str",
+}
+# What a constructor takes for an Order field of each type, as checkedValue
+# accepts it: a quantity for a Decimal field, a whole number for an int
+# field, a real number for a float field.
+FIELD_INPUTS = {"Decimal": QUANTITY, "int": "WholeNumber", "float": "RealNumber"}
 
 
 def paramType(param: Param) -> str:
     """A parameter's annotation: for a tag value, from its kind (its allowed
     values as a Literal); otherwise from the type of the Order field it
-    sets, Decimal fields also taking floats and strings (the Order coerces
-    them)."""
+    sets. Each takes what checkedValue accepts for its kind: a quantity
+    for a Decimal field, a whole number for an int field, a real number
+    for a float field."""
     if param.kind is Kind.LEG_PRICES:
         base = f"Sequence[{QUANTITY}]"
     elif param.tag:
@@ -73,8 +83,7 @@ def paramType(param: Param) -> str:
         )
     else:
         base = FIELD_TYPES[param.field].removesuffix(" | None")
-        if base == "Decimal":
-            base = QUANTITY
+        base = FIELD_INPUTS.get(base, base)
     return base if param.required else f"{base} | None = None"
 
 
@@ -311,7 +320,9 @@ from .catalog import ALGO_SPECS, COMBO_ROUTING, SPECS
 from .spec import (
     Adjustment,
     Algo,
+    RealNumber,
     Routing,
+    WholeNumber,
     build,
     buildAlgo,
     buildRouting,

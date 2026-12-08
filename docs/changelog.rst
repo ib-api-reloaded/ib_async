@@ -45,7 +45,11 @@ Version 3.2.0 (Unreleased)
   strike or a numpy integer conId, runs as before but may now get a
   type checker error. ``IB.bracketOrder`` and ``FxHedgeOrder`` name
   their ``algo``, ``routing`` and ``adjust`` keywords, which they passed
-  through before.
+  through before. The order type and algo constructors type their number
+  parameters as what they take: ``WholeNumber`` (an ``int``, or a float
+  or ``Decimal`` with a whole value) and ``RealNumber`` (a float or
+  ``Decimal``). ``Ticker.tickbars`` and ``TickBars`` take a count of any
+  integer type with ``__index__``, such as numpy's.
 
 **Internal**
 
