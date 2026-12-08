@@ -56,6 +56,7 @@ Answer = (
     list[ibi.ContractDetails]
     | list[ibi.Fill]
     | datetime.datetime
+    | datetime.date
     | None
     | ibi.BarDataList
     | list[ibi.Position]

@@ -62,7 +62,7 @@ from ib_async.runtime import RequestState, Tally
 from ib_async.util import getLoop
 
 if TYPE_CHECKING:
-    from datetime import datetime
+    from datetime import date, datetime
 
     from ib_async._pb.ConfigResponse_pb2 import ConfigResponse
     from ib_async._pb.UpdateConfigResponse_pb2 import UpdateConfigResponse
@@ -665,7 +665,9 @@ class RequestRegistry:
     historicalTicksLast: RequestTable[list[HistoricalTickLast], HistoricalTickLast] = (
         field(init=False, repr=False)
     )
-    headTimestamp: RequestTable[datetime | None, Never] = field(init=False, repr=False)
+    headTimestamp: RequestTable[datetime | date | None, Never] = field(
+        init=False, repr=False
+    )
     smartComponents: RequestTable[list[SmartComponent], Never] = field(
         init=False, repr=False
     )

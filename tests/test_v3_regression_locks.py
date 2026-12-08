@@ -17,7 +17,7 @@ import dataclasses
 import math
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
@@ -688,7 +688,7 @@ def test_ib_disconnect_no_op_when_already_disconnected() -> None:
 def _openToCancel(
     requests: RequestRegistry, cancel_name: str, key: ReqIdKey
 ) -> (
-    asyncio.Future[datetime | None]
+    asyncio.Future[datetime | date | None]
     | asyncio.Future[list[HistogramData]]
     | asyncio.Future[list[ContractDetails]]
     | asyncio.Future[list[HistoricalTick]]

@@ -56,7 +56,7 @@ def headTimestamp(ib: ibi.IB, s: str) -> datetime:
     future = ib.wrapper.requests.headTimestamp.open(ReqIdKey(2)).future
     ib.wrapper.headTimestamp(2, s)
     answer = future.result()
-    assert answer is not None
+    assert isinstance(answer, datetime)
     return answer
 
 

@@ -29,7 +29,7 @@ def connected(isConnected: bool = True) -> tuple[ibi.IB[None], MagicMock]:
     return ib, client
 
 
-async def request(ib: ibi.IB[None]) -> asyncio.Task[dt.datetime | None]:
+async def request(ib: ibi.IB[None]) -> asyncio.Task[dt.datetime | dt.date | None]:
     """A head timestamp request, started and waiting for its answer."""
     contract = ibi.Stock("AAPL", "SMART", "USD")
     task = asyncio.ensure_future(ib.reqHeadTimeStampAsync(contract, "TRADES", True, 2))
@@ -37,7 +37,7 @@ async def request(ib: ibi.IB[None]) -> asyncio.Task[dt.datetime | None]:
     return task
 
 
-async def abandon(task: asyncio.Task[dt.datetime | None]) -> None:
+async def abandon(task: asyncio.Task[dt.datetime | dt.date | None]) -> None:
     """Stop waiting for the answer, as a caller's timeout does: cancel the
     waiting task."""
     task.cancel()
@@ -51,6 +51,15 @@ async def test_an_answered_request_is_cancelled() -> None:
     ib.wrapper.headTimestamp(REQ_ID, "1609459200")
     assert await task == dt.datetime(2021, 1, 1, tzinfo=dt.UTC)
     client.cancelHeadTimeStamp.assert_called_once_with(REQ_ID)
+
+
+async def test_a_bare_date_answer_is_a_date() -> None:
+    ib, _client = connected()
+    task = await request(ib)
+    ib.wrapper.headTimestamp(REQ_ID, "20210104")
+    answer = await task
+    assert answer == dt.date(2021, 1, 4)
+    assert not isinstance(answer, dt.datetime)
 
 
 async def test_a_request_whose_answer_fails_to_parse_is_cancelled() -> None:

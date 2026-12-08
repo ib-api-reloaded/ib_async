@@ -2060,7 +2060,7 @@ class IB(Generic[EmptyT]):
         whatToShow: HistoricalData,
         useRTH: bool,
         formatDate: int = 1,
-    ) -> datetime.datetime | None:
+    ) -> datetime.datetime | datetime.date | None:
         """
         Get the datetime of earliest available historical data
         for the contract.
@@ -2076,7 +2076,8 @@ class IB(Generic[EmptyT]):
                 timezone-aware datetime.datetime with UTC timezone.
 
         Returns:
-            The datetime, or None when IBKR refuses the request (unless
+            The datetime, or a date when IBKR answers with a bare date
+            (``yyyymmdd``); None when IBKR refuses the request (unless
             :attr:`RaiseRequestErrors`, when it raises).
         """
         return self._run(
@@ -3518,7 +3519,7 @@ class IB(Generic[EmptyT]):
         whatToShow: HistoricalData,
         useRTH: bool,
         formatDate: int,
-    ) -> datetime.datetime | None:
+    ) -> datetime.datetime | datetime.date | None:
         """Async sibling of :meth:`reqHeadTimeStamp`."""
         with self._reqIdRequest(
             self.wrapper.requests.headTimestamp, contract=contract

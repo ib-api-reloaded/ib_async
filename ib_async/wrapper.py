@@ -516,16 +516,6 @@ def _sameExecution(earlier: Fill, fill: Fill) -> bool:
     )
 
 
-def _parseIBTime(s: str) -> datetime:
-    """Parse a time TWS sends, as :func:`~ib_async.util.parseIBDatetime`
-    does. A bare date (``yyyymmdd``) is the start of that day, without a
-    time zone."""
-    parsed = parseIBDatetime(s)
-    if isinstance(parsed, datetime):
-        return parsed
-    return datetime(parsed.year, parsed.month, parsed.day)
-
-
 # Connection-state notifications (TWS "system messages" with reqId=-1):
 #   1100 - "Connectivity between IB and TWS has been lost."
 #   1101 - "Connectivity between IB and TWS has been restored - data lost."
@@ -1721,10 +1711,16 @@ class Wrapper(Generic[EmptyT]):
             return None
 
         try:
-            return _parseIBTime(s)
+            parsed = parseIBDatetime(s)
         except (ValueError, KeyError, OverflowError, OSError, TypeError):
             # malformed text, unknown time zone, out-of-range epoch
             return None
+
+        if isinstance(parsed, datetime):
+            return parsed
+
+        # A bare date (yyyymmdd) bounds the run from the start of that day.
+        return datetime(parsed.year, parsed.month, parsed.day)
 
     def historicalDataUpdate(self, reqId: ReqId, date: str, bar: BarData) -> None:
         sub = self.subscriptions.get_sub(reqId)
@@ -1773,7 +1769,7 @@ class Wrapper(Generic[EmptyT]):
         # as the request's error, so the frame is not silently dropped and
         # the awaiter does not hang.
         try:
-            dt = self._normalizeDatetime(_parseIBTime(headTimestamp))
+            dt = self._normalizeDatetime(parseIBDatetime(headTimestamp))
             self.requests.headTimestamp.finish(ReqIdKey(reqId), dt)
         except Exception as exc:  # noqa: BLE001 - delivered to the awaiter
             self.requests.set_error(ReqIdKey(reqId), exc)

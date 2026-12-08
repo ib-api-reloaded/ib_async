@@ -50,6 +50,9 @@ Version 3.2.0 (Unreleased)
   or ``Decimal`` with a whole value) and ``RealNumber`` (a float or
   ``Decimal``). ``Ticker.tickbars`` and ``TickBars`` take a count of any
   integer type with ``__index__``, such as numpy's.
+  ``reqHeadTimeStamp`` is annotated as returning a datetime, a date or
+  None: it has always returned a date when IBKR answers with a bare
+  date (``yyyymmdd``).
 
 **Changed (breaking)**
 

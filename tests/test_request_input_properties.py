@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 from hypothesis import given
@@ -33,6 +33,7 @@ from tests._strategies import orders, userContracts
 Answer = (
     ibi.BarDataList
     | datetime
+    | date
     | list[ibi.HistogramData]
     | list[ibi.HistoricalTick]
     | list[ibi.HistoricalTickBidAsk]
