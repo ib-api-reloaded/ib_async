@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from typing import TypeVar
 
 from hypothesis import given
 from hypothesis import strategies as st
@@ -42,13 +43,15 @@ details = st.lists(
     max_size=4,
 )
 
-Qualified = ibi.Contract | list[ibi.Contract | None] | ibi.ContractDetails | None
-Qualify = Callable[[ibi.IB, ibi.Contract], Awaitable[list[Qualified]]]
+# What one qualify call returns for one contract.
+T = TypeVar("T")
 
 
 def qualified(
-    query: ibi.Contract, answered: list[ibi.ContractDetails], qualify: Qualify
-) -> Qualified:
+    query: ibi.Contract,
+    answered: list[ibi.ContractDetails],
+    qualify: Callable[[ibi.IB, ibi.Contract], Awaitable[list[T]]],
+) -> T:
     loop = getLoop()
     tws = SimulatedTws(loop)
     task = tws.start(qualify(tws.ib, query))

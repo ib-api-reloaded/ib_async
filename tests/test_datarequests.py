@@ -128,8 +128,8 @@ def test_historical_data_refuses_schedule() -> None:
                 "",
                 "2 D",
                 "1 hour",
-                "SCHEDULE",
-                True,  # type: ignore[arg-type]
+                "SCHEDULE",  # type: ignore[arg-type]
+                True,
             )
         )
     assert len(ib.wrapper.requests) == 0

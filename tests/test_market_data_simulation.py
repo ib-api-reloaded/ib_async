@@ -82,7 +82,7 @@ class Stream:
     kind: str  # "mktData", "snapshot", a tick-by-tick type or "mktDepth"
     contract: ibi.Contract
     ask: Ask
-    ticker: Ticker
+    ticker: Ticker[None]
     epoch: int
     live: bool = True
 
@@ -99,14 +99,14 @@ class MarketDataSimulation(RuleBasedStateMachine):
         self.streams: list[Stream] = []
         # The live pooled ticker for each contract identity: one while a
         # stream feeds it.
-        self.pool: dict[int, Ticker] = {}
+        self.pool: dict[int, Ticker[None]] = {}
         # Every pooled ticker ever handed out, so a new one is never an
         # ended one.
-        self.everPooled: list[Ticker] = []
+        self.everPooled: list[Ticker[None]] = []
         self.epoch = 0
 
     @property
-    def ib(self) -> ibi.IB:
+    def ib(self) -> ibi.IB[None]:
         return self.tws.ib
 
     def liveStreams(self) -> list[Stream]:
@@ -192,7 +192,7 @@ class MarketDataSimulation(RuleBasedStateMachine):
                 self.everPooled.append(ticker)
         self.streams.append(Stream(kind, contract, ask, ticker, self.epoch))
 
-    def _subscribe(self, kind: str, contract: ibi.Contract) -> Ticker:
+    def _subscribe(self, kind: str, contract: ibi.Contract) -> Ticker[None]:
         if kind == "mktData":
             return self.ib.reqMktData(contract)
         if kind == SNAPSHOT:
@@ -241,7 +241,12 @@ class MarketDataSimulation(RuleBasedStateMachine):
         depthBefore = len(ticker.domTicks)
         if stream.indexKind == "mktData":
             self.tws.lastTick(stream.ask, price)
-            expected = (price, before[1], before[2], before[3])
+            expected: tuple[float | None, float | None, float | None, int] = (
+                price,
+                before[1],
+                before[2],
+                before[3],
+            )
         elif stream.kind in TICK_BY_TICK:
             self.tws.tickByTick(stream.ask, stream.kind, price)
             expected = (
@@ -318,9 +323,11 @@ class MarketDataSimulation(RuleBasedStateMachine):
         resent = self.tws.asks[before:]
         assert len(resent) == len(order) == len(self.liveStreams())
         for stream in self.liveStreams():
+            assert stream.ask.reqId is not None
             again = resent[order.index(stream.ask.reqId)]
             assert again.kind == stream.ask.kind
             assert again.args[1:] == stream.ask.args[1:]
+            assert again.reqId is not None
             assert stream.ask.cancelled == (stream.kind != SNAPSHOT)
             assert self.tws.wrapper.subscriptions.get_ticker(again.reqId) is (
                 stream.ticker
@@ -356,6 +363,7 @@ class MarketDataSimulation(RuleBasedStateMachine):
             s.ask.reqId for s in self.liveStreams()
         }
         for s in self.liveStreams():
+            assert s.ask.reqId is not None
             assert registry.get_ticker(s.ask.reqId) is s.ticker
         for contract in CONTRACTS:
             for kind in ("mktData", *TICK_BY_TICK, "mktDepth"):

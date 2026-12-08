@@ -61,7 +61,7 @@ from tests._helpers import _captureSend, _decodeProtoFrame, _ibAtVersion
 # ---------- updateAccountValue (msgId 6) ---------------------------------
 
 
-def test_account_value_proto_lands_in_account_values_dict():
+def test_account_value_proto_lands_in_account_values_dict() -> None:
     ib = ibi.IB()
     proto = AccountValue_pb2.AccountValue(
         key="NetLiquidation", value="100000.00", currency="USD", accountName="DU1"
@@ -77,7 +77,7 @@ def test_account_value_proto_lands_in_account_values_dict():
 # ---------- updatePortfolio (msgId 7) ------------------------------------
 
 
-def test_portfolio_value_proto_lands_in_portfolio_dict():
+def test_portfolio_value_proto_lands_in_portfolio_dict() -> None:
     ib = ibi.IB()
     proto = PortfolioValue_pb2.PortfolioValue(
         position="100",
@@ -97,7 +97,7 @@ def test_portfolio_value_proto_lands_in_portfolio_dict():
     assert item.realizedPNL == Decimal(-50)
 
 
-def test_portfolio_value_zero_position_drops_cached_entry():
+def test_portfolio_value_zero_position_drops_cached_entry() -> None:
     """A zero-position portfolio update must remove the cached entry:
     the position is closed."""
     ib = ibi.IB()
@@ -119,7 +119,7 @@ def test_portfolio_value_zero_position_drops_cached_entry():
 # ---------- accountUpdateTime (msgId 8) ----------------------------------
 
 
-def test_account_update_time_proto_does_not_raise():
+def test_account_update_time_proto_does_not_raise() -> None:
     """``Wrapper.updateAccountTime`` is a no-op pass; smoke-test only."""
     ib = ibi.IB()
     proto = AccountUpdateTime_pb2.AccountUpdateTime(timeStamp="09:30:00")
@@ -129,7 +129,7 @@ def test_account_update_time_proto_does_not_raise():
 # ---------- managedAccounts (msgId 15) -----------------------------------
 
 
-def test_managed_accounts_proto_populates_accounts_list():
+def test_managed_accounts_proto_populates_accounts_list() -> None:
     ib = ibi.IB()
     proto = ManagedAccounts_pb2.ManagedAccounts(accountsList="DU1,DU2,DU3")
     ib.client.decoder.processProtoBuf(15, proto.SerializeToString())
@@ -139,7 +139,7 @@ def test_managed_accounts_proto_populates_accounts_list():
 # ---------- accountDownloadEnd (msgId 54) --------------------------------
 
 
-def test_account_download_end_proto_settles_singleton_request():
+def test_account_download_end_proto_settles_singleton_request() -> None:
     ib = ibi.IB()
     req = ib.wrapper.requests.accountValues.open(SingletonKey("accountValues"))
     assert not req.future.done()
@@ -153,7 +153,7 @@ def test_account_download_end_proto_settles_singleton_request():
 # ---------- position (msgId 61) + positionEnd (msgId 62) -----------------
 
 
-def test_position_proto_lands_in_positions_dict():
+def test_position_proto_lands_in_positions_dict() -> None:
     ib = ibi.IB()
     proto = Position_pb2.Position(account="DU1", position="100", avgCost=150.25)
     proto.contract.conId = 7
@@ -164,7 +164,7 @@ def test_position_proto_lands_in_positions_dict():
     assert pos.avgCost == Decimal("150.25")
 
 
-def test_position_proto_zero_quantity_drops_cached_entry():
+def test_position_proto_zero_quantity_drops_cached_entry() -> None:
     ib = ibi.IB()
     proto = Position_pb2.Position(account="DU1", position="100", avgCost=150.25)
     proto.contract.conId = 7
@@ -176,7 +176,7 @@ def test_position_proto_zero_quantity_drops_cached_entry():
     assert 7 not in ib.wrapper.positions["DU1"]
 
 
-def test_position_end_proto_settles_singleton_request():
+def test_position_end_proto_settles_singleton_request() -> None:
     ib = ibi.IB()
     req = ib.wrapper.requests.positions.open(SingletonKey("positions"), container=[])
     assert not req.future.done()
@@ -190,7 +190,7 @@ def test_position_end_proto_settles_singleton_request():
 # ---------- accountSummary (msgId 63) + end (msgId 64) -------------------
 
 
-def test_account_summary_proto_lands_in_acct_summary_dict():
+def test_account_summary_proto_lands_in_acct_summary_dict() -> None:
     ib = ibi.IB()
     proto = AccountSummary_pb2.AccountSummary(
         reqId=42,
@@ -205,7 +205,7 @@ def test_account_summary_proto_lands_in_acct_summary_dict():
     assert av.decimalValue == Decimal(100000)
 
 
-def test_account_summary_end_proto_settles_reqId():
+def test_account_summary_end_proto_settles_reqId() -> None:
     ib = ibi.IB()
     req = ib.wrapper.requests.accountSummary.open(ReqIdKey(42))
     assert not req.future.done()
@@ -219,7 +219,7 @@ def test_account_summary_end_proto_settles_reqId():
 # ---------- positionMulti (msgId 71) + end (msgId 72) --------------------
 
 
-def test_position_multi_proto_does_not_raise():
+def test_position_multi_proto_does_not_raise() -> None:
     """``Wrapper.positionMulti`` is a no-op (model-portfolio updates
     aren't routed to a default container); smoke-test only."""
     ib = ibi.IB()
@@ -230,7 +230,7 @@ def test_position_multi_proto_does_not_raise():
     ib.client.decoder.processProtoBuf(71, proto.SerializeToString())
 
 
-def test_position_multi_end_proto_does_not_raise():
+def test_position_multi_end_proto_does_not_raise() -> None:
     ib = ibi.IB()
     proto = PositionMultiEnd_pb2.PositionMultiEnd(reqId=7)
     ib.client.decoder.processProtoBuf(72, proto.SerializeToString())
@@ -239,7 +239,7 @@ def test_position_multi_end_proto_does_not_raise():
 # ---------- accountUpdateMulti (msgId 73) + end (msgId 74) ---------------
 
 
-def test_account_update_multi_proto_lands_with_modelCode():
+def test_account_update_multi_proto_lands_with_modelCode() -> None:
     ib = ibi.IB()
     proto = AccountUpdateMulti_pb2.AccountUpdateMulti(
         reqId=7,
@@ -256,7 +256,7 @@ def test_account_update_multi_proto_lands_with_modelCode():
     assert av.modelCode == "MODEL_A"
 
 
-def test_account_update_multi_end_proto_settles_reqId():
+def test_account_update_multi_end_proto_settles_reqId() -> None:
     ib = ibi.IB()
     req = ib.wrapper.requests.accountUpdatesMulti.open(ReqIdKey(7))
     assert not req.future.done()
@@ -275,7 +275,7 @@ def test_account_update_multi_end_proto_settles_reqId():
 # ---------- reqAccountUpdates → REQ_ACCT_DATA ---------------------------
 
 
-def test_req_account_updates_uses_protobuf_at_gate():
+def test_req_account_updates_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(207)
     sent = _captureSend(ib)
     ib.client.reqAccountUpdates(True, "DU1")
@@ -290,7 +290,7 @@ def test_req_account_updates_uses_protobuf_at_gate():
 # ---------- reqManagedAccts → REQ_MANAGED_ACCTS -------------------------
 
 
-def test_req_managed_accts_uses_protobuf_at_gate():
+def test_req_managed_accts_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(207)
     sent = _captureSend(ib)
     ib.client.reqManagedAccts()
@@ -302,7 +302,7 @@ def test_req_managed_accts_uses_protobuf_at_gate():
 # ---------- reqPositions / cancelPositions ------------------------------
 
 
-def test_req_positions_uses_protobuf_at_gate():
+def test_req_positions_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(207)
     sent = _captureSend(ib)
     ib.client.reqPositions()
@@ -311,7 +311,7 @@ def test_req_positions_uses_protobuf_at_gate():
     assert body == b""
 
 
-def test_cancel_positions_uses_protobuf_at_gate():
+def test_cancel_positions_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(207)
     sent = _captureSend(ib)
     ib.client.cancelPositions()
@@ -323,7 +323,7 @@ def test_cancel_positions_uses_protobuf_at_gate():
 # ---------- reqAccountSummary / cancelAccountSummary --------------------
 
 
-def test_req_account_summary_uses_protobuf_at_gate_and_round_trips_fields():
+def test_req_account_summary_uses_protobuf_at_gate_and_round_trips_fields() -> None:
     ib = _ibAtVersion(207)
     sent = _captureSend(ib)
     ib.client.reqAccountSummary(7, "All", "NetLiquidation,TotalCashValue")
@@ -336,7 +336,7 @@ def test_req_account_summary_uses_protobuf_at_gate_and_round_trips_fields():
     assert proto.tags == "NetLiquidation,TotalCashValue"
 
 
-def test_cancel_account_summary_uses_protobuf_at_gate():
+def test_cancel_account_summary_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(207)
     sent = _captureSend(ib)
     ib.client.cancelAccountSummary(7)
@@ -350,7 +350,7 @@ def test_cancel_account_summary_uses_protobuf_at_gate():
 # ---------- reqPositionsMulti / cancelPositionsMulti --------------------
 
 
-def test_req_positions_multi_uses_protobuf_at_gate_and_round_trips_fields():
+def test_req_positions_multi_uses_protobuf_at_gate_and_round_trips_fields() -> None:
     ib = _ibAtVersion(207)
     sent = _captureSend(ib)
     ib.client.reqPositionsMulti(7, "DU1", "MODEL_A")
@@ -363,7 +363,7 @@ def test_req_positions_multi_uses_protobuf_at_gate_and_round_trips_fields():
     assert proto.modelCode == "MODEL_A"
 
 
-def test_cancel_positions_multi_uses_protobuf_at_gate():
+def test_cancel_positions_multi_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(207)
     sent = _captureSend(ib)
     ib.client.cancelPositionsMulti(7)
@@ -377,7 +377,7 @@ def test_cancel_positions_multi_uses_protobuf_at_gate():
 # ---------- reqAccountUpdatesMulti / cancelAccountUpdatesMulti ----------
 
 
-def test_req_account_updates_multi_round_trips_bool_flag():
+def test_req_account_updates_multi_round_trips_bool_flag() -> None:
     """proto3 default bool is False — caller passing True must come
     through after SerializeToString round-trip."""
     ib = _ibAtVersion(207)
@@ -393,7 +393,7 @@ def test_req_account_updates_multi_round_trips_bool_flag():
     assert proto.ledgerAndNLV is True
 
 
-def test_cancel_account_updates_multi_uses_protobuf_at_gate():
+def test_cancel_account_updates_multi_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(207)
     sent = _captureSend(ib)
     ib.client.cancelAccountUpdatesMulti(7)

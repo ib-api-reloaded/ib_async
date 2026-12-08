@@ -4,6 +4,7 @@ hashing for result lists, and error chaining in util.run."""
 from __future__ import annotations
 
 import asyncio
+from typing import Never
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -16,14 +17,16 @@ from ib_async.ticker import BarList
 
 
 @pytest.mark.parametrize("cls", [BarDataList, RealTimeBarList, ScanDataList, BarList])
-def test_result_lists_hash_by_identity(cls):
+def test_result_lists_hash_by_identity(
+    cls: type[BarDataList] | type[RealTimeBarList] | type[ScanDataList] | type[BarList],
+) -> None:
     first, second = cls(), cls()
     assert first != second  # identity equality, even when both are empty
     assert {first: 1, second: 2}[first] == 1
     assert hash(first) == hash(first)
 
 
-def test_windows_terminate_awaits_taskkill_without_blocking():
+def test_windows_terminate_awaits_taskkill_without_blocking() -> None:
     ibc = IBC(twsVersion=1030)
     ibc._isWindows = True
     ibc._proc = MagicMock(pid=4242)
@@ -43,11 +46,11 @@ def test_windows_terminate_awaits_taskkill_without_blocking():
     blocking.assert_not_called()
 
 
-def test_run_chains_the_global_error_to_the_cancellation():
-    async def waitForever():
+def test_run_chains_the_global_error_to_the_cancellation() -> None:
+    async def waitForever() -> None:
         await asyncio.sleep(3600)
 
-    def raiseGlobal():
+    def raiseGlobal() -> None:
         util.globalErrorEvent.emit(RuntimeError("from the wire"))
 
     util.getLoop().call_soon(raiseGlobal)
@@ -56,10 +59,10 @@ def test_run_chains_the_global_error_to_the_cancellation():
     assert isinstance(caught.value.__cause__, asyncio.CancelledError)
 
 
-def test_run_does_not_report_an_earlier_global_error():
+def test_run_does_not_report_an_earlier_global_error() -> None:
     util.globalErrorEvent.emit(RuntimeError("stale, from another run"))
 
-    async def cancelled():
+    async def cancelled() -> Never:
         raise asyncio.CancelledError("stop")
 
     with pytest.raises(asyncio.CancelledError, match="stop"):

@@ -247,9 +247,9 @@ def test_ended_means_the_error_ended_it_not_an_error_event_handler() -> None:
     tws.run()
     reqId = reqIdOf(tws, "reqMktData")
     seen: list[bool] = []
-    tws.ib.errorEvent += lambda r, code, text, contract: tws.ib.cancelMktData(
-        ticker.contract
-    )
+    assert ticker.contract is not None
+    contract = ticker.contract
+    tws.ib.errorEvent += lambda r, code, text, c: tws.ib.cancelMktData(contract)
     tws.ib.streamErrorEvent += lambda s, code, text, ended: seen.append(ended)
 
     tws.wrapper.error(reqId, 10167, "Displaying delayed market data", "")

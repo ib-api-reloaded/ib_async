@@ -31,7 +31,7 @@ instants = st.datetimes(
 
 @given(when=instants)
 @examples()
-def test_time_round_trip(when):
+def test_time_round_trip(when: dt.datetime) -> None:
     parsed = util.parseIBDatetime(util.formatIBDatetime(when))
     assert isinstance(parsed, dt.datetime)
     # The result is the same instant in UTC. Compare timestamps, because
@@ -42,7 +42,7 @@ def test_time_round_trip(when):
 
 @given(day=st.dates(dt.date(1990, 1, 1), dt.date(2099, 12, 31)))
 @examples()
-def test_date_round_trip(day):
+def test_date_round_trip(day: dt.date) -> None:
     parsed = util.parseIBDatetime(util.formatIBDatetime(day))
     assert isinstance(parsed, dt.datetime)
     # A date is formatted as the end of that local day, in UTC.
@@ -65,7 +65,7 @@ def test_date_round_trip(day):
     )
 )
 @examples()
-def test_invalid_string_raises_only_value_error(text):
+def test_invalid_string_raises_only_value_error(text: str) -> None:
     try:
         parsed = util.parseIBDatetime(text)
     except ValueError:
@@ -80,7 +80,9 @@ def test_invalid_string_raises_only_value_error(text):
     hyphenated=st.booleans(),
 )
 @examples()
-def test_last_trade_date_splits_into_parts(date, time, zone, hyphenated):
+def test_last_trade_date_splits_into_parts(
+    date: str, time: str, zone: str, hyphenated: bool
+) -> None:
     """IB writes either ``date time zone`` separated by spaces, or
     ``date-time`` separated by a hyphen.
 
@@ -107,7 +109,9 @@ def test_last_trade_date_splits_into_parts(date, time, zone, hyphenated):
     steps=st.lists(st.integers(1, 20 * 86400), min_size=1, max_size=12),
 )
 @examples()
-def test_short_datetimes_get_years_in_order(start, steps):
+def test_short_datetimes_get_years_in_order(
+    start: dt.datetime, steps: list[int]
+) -> None:
     """formatDate=3 bars have ``MMdd HH:MM:SS`` and a zone but no year.
 
     Given an anchor, a sequence of them gets the correct year for each
@@ -123,7 +127,7 @@ def test_short_datetimes_get_years_in_order(start, steps):
     assert placedFromEnd == times
 
 
-def test_single_short_datetime_needs_year():
+def test_single_short_datetime_needs_year() -> None:
     with pytest.raises(ValueError, match="carries no year"):
         util.parseIBDatetime("1125 10:00:00 UTC")
     assert util.parseIBDatetime("1125 10:00:00 UTC", year=2022) == dt.datetime(

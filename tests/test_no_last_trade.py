@@ -31,7 +31,9 @@ def _loggedTypes(ticker: ibi.Ticker[None]) -> list[int]:
 
 @pytest.mark.parametrize("tickType", [LAST, DELAYED_LAST])
 @pytest.mark.parametrize("secType", TRADED)
-def test_no_last_trade_before_the_close_shows_empty(secType: str, tickType: int):
+def test_no_last_trade_before_the_close_shows_empty(
+    secType: str, tickType: int
+) -> None:
     ib, ticker = _ticker(secType)
 
     ib.wrapper.priceSizeTick(1, tickType, -1.0, 0.0)
@@ -42,7 +44,7 @@ def test_no_last_trade_before_the_close_shows_empty(secType: str, tickType: int)
 
 
 @pytest.mark.parametrize("secType", TRADED)
-def test_no_last_trade_after_the_close_shows_empty(secType: str):
+def test_no_last_trade_after_the_close_shows_empty(secType: str) -> None:
     ib, ticker = _ticker(secType)
 
     ib.wrapper.priceSizeTick(1, CLOSE, 354.0, 0.0)
@@ -51,7 +53,7 @@ def test_no_last_trade_after_the_close_shows_empty(secType: str):
     assert (ticker.last, ticker.lastSize) == (None, None)
 
 
-def test_a_traded_last_keeps_its_price():
+def test_a_traded_last_keeps_its_price() -> None:
     ib, ticker = _ticker("STK")
 
     ib.wrapper.priceSizeTick(1, LAST, 101.5, 100.0)
@@ -60,7 +62,7 @@ def test_a_traded_last_keeps_its_price():
     assert _loggedTypes(ticker) == [LAST]
 
 
-def test_an_index_without_a_close_keeps_minus_one_as_its_value():
+def test_an_index_without_a_close_keeps_minus_one_as_its_value() -> None:
     """TICK-NYSE: -1 with size 0 is a reading, and it has no close."""
     ib, ticker = _ticker("IND")
 
@@ -70,7 +72,7 @@ def test_an_index_without_a_close_keeps_minus_one_as_its_value():
     assert _loggedTypes(ticker) == [LAST]
 
 
-def test_an_index_with_a_positive_close_shows_no_last_as_empty():
+def test_an_index_with_a_positive_close_shows_no_last_as_empty() -> None:
     ib, ticker = _ticker("IND")
 
     ib.wrapper.priceSizeTick(1, CLOSE, 5800.0, 0.0)
@@ -79,7 +81,7 @@ def test_an_index_with_a_positive_close_shows_no_last_as_empty():
     assert (ticker.last, ticker.lastSize) == (None, None)
 
 
-def test_an_index_reading_with_size_zero_is_kept():
+def test_an_index_reading_with_size_zero_is_kept() -> None:
     ib, ticker = _ticker("IND")
 
     ib.wrapper.priceSizeTick(1, CLOSE, 5800.0, 0.0)
@@ -88,7 +90,7 @@ def test_an_index_reading_with_size_zero_is_kept():
     assert ticker.last == 5812.25
 
 
-def test_a_contract_of_unknown_type_is_read_as_an_index_could_be():
+def test_a_contract_of_unknown_type_is_read_as_an_index_could_be() -> None:
     ib, ticker = _ticker("")
 
     ib.wrapper.priceSizeTick(1, LAST, -1.0, 0.0)
@@ -99,7 +101,7 @@ def test_a_contract_of_unknown_type_is_read_as_an_index_could_be():
     assert ticker.last is None
 
 
-def test_tick_by_tick_uses_the_same_rule():
+def test_tick_by_tick_uses_the_same_rule() -> None:
     ib, stock = _ticker("STK", conId=1)
     ib.wrapper.subscriptions._ticker_by_reqid[2] = index = (
         ib.wrapper.subscriptions.get_or_create_ticker(
@@ -112,5 +114,8 @@ def test_tick_by_tick_uses_the_same_rule():
             reqId, 1, 0, -1.0, 0.0, ibi.TickAttribLast(), "", ""
         )
 
-    assert (stock.last, stock.tickByTicks[-1].price) == (None, None)
-    assert (index.last, index.tickByTicks[-1].price) == (-1.0, -1.0)
+    stockTick, indexTick = stock.tickByTicks[-1], index.tickByTicks[-1]
+    assert isinstance(stockTick, ibi.TickByTickAllLast)
+    assert isinstance(indexTick, ibi.TickByTickAllLast)
+    assert (stock.last, stockTick.price) == (None, None)
+    assert (index.last, indexTick.price) == (-1.0, -1.0)

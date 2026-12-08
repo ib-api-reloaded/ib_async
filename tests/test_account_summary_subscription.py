@@ -17,11 +17,11 @@ from tests._sim import Ask, SimulatedTws
 SUMMARY = "reqAccountSummary"
 
 
-def _tws() -> SimulatedTws:
+def _tws() -> SimulatedTws[None]:
     return SimulatedTws(getLoop())
 
 
-def _held(tws: SimulatedTws, refused: list[Ask] | None = None) -> list[Ask]:
+def _held(tws: SimulatedTws[None], refused: list[Ask] | None = None) -> list[Ask]:
     """The account summary subscriptions the server holds for the client:
     sent, not cancelled and not refused."""
     return [
@@ -31,12 +31,12 @@ def _held(tws: SimulatedTws, refused: list[Ask] | None = None) -> list[Ask]:
     ]
 
 
-def _notice(tws: SimulatedTws, code: int) -> None:
+def _notice(tws: SimulatedTws[None], code: int) -> None:
     tws.wrapper.error(-1, code, "Connectivity between IB and TWS has been restored", "")
     tws.run()
 
 
-def _subscribed(tws: SimulatedTws) -> Ask:
+def _subscribed(tws: SimulatedTws[None]) -> Ask:
     """An answered account summary subscription."""
     request = tws.start(tws.ib.reqAccountSummaryAsync())
     [ask] = tws.openAsks(SUMMARY)
@@ -79,7 +79,8 @@ def test_1101_replaces_the_subscription_it_holds() -> None:
     assert old.cancelled
     [new] = _held(tws)
     assert new.reqId != old.reqId
-    assert tws.ib.wrapper.subscriptions.account_summary().reqId == new.reqId
+    sub = tws.ib.wrapper.subscriptions.account_summary()
+    assert sub is not None and sub.reqId == new.reqId
 
 
 def test_repeated_notices_never_hold_more_than_one() -> None:
@@ -176,5 +177,6 @@ def test_the_subscription_is_a_stream() -> None:
     tws = _tws()
     ask = _subscribed(tws)
 
+    assert ask.reqId is not None
     assert tws.ib.streams() == {ask.reqId: AccountSummaryStream(ask.reqId)}
     assert isinstance(tws.ib.streams()[ask.reqId], ibi.Stream)

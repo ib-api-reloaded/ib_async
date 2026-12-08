@@ -1,6 +1,16 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from importlib.metadata import version as package_version
+from typing import TYPE_CHECKING, TypeAlias
+
+if TYPE_CHECKING:
+    from sphinx.application import Sphinx
+    from sphinx.ext.autodoc._directive_options import _AutoDocumenterOptions
+
+# What a sphinx_autodoc_typehints handler returns: nothing for a
+# docstring, an (args, return annotation) pair or nothing for a signature.
+HandlerResult: TypeAlias = tuple[str | None, str | None] | None
 
 extensions = [
     "sphinx.ext.autodoc",
@@ -67,7 +77,14 @@ autodoc_type_aliases = {
 }
 
 
-def onDocstring(app, what, name, obj, options, lines):
+def onDocstring(
+    app: Sphinx,
+    what: str,
+    name: str,
+    obj: object,
+    options: _AutoDocumenterOptions,
+    lines: list[str],
+) -> None:
     if not lines:
         return
     if lines[0].startswith("Alias for field number"):
@@ -75,7 +92,7 @@ def onDocstring(app, what, name, obj, options, lines):
         del lines[:]
 
 
-def keepTypehintsOffModuleData(app):
+def keepTypehintsOffModuleData(app: Sphinx) -> None:
     """Stop sphinx_autodoc_typehints from processing module data.
 
     Module data (``util.globalErrorEvent``, ``flexreport.FLEXREPORT_URL``)
@@ -94,13 +111,20 @@ def keepTypehintsOffModuleData(app):
             if not module.startswith("sphinx_autodoc_typehints"):
                 continue
 
-            def guarded(app, what, *args, _handler=handler):
+            # The other arguments pass through unread: the name, the
+            # documented object (any Python object) and the event's own.
+            def guarded(
+                app: Sphinx,
+                what: str,
+                *args: object,
+                _handler: Callable[..., HandlerResult] = handler,
+            ) -> HandlerResult:
                 return None if what == "data" else _handler(app, what, *args)
 
             listeners[i] = listener._replace(handler=guarded)
 
 
-def setup(app):
+def setup(app: Sphinx) -> None:
     app.connect("autodoc-process-docstring", onDocstring)
     # Extensions register their handlers before this setup() runs.
     keepTypehintsOffModuleData(app)

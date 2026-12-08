@@ -19,16 +19,17 @@ import ib_async as ibi
 REQ_ID = 5
 
 
-def connected(isConnected: bool = True) -> ibi.IB:
+def connected(isConnected: bool = True) -> tuple[ibi.IB[None], MagicMock]:
     """An IB whose client records requests instead of sending them."""
     ib = ibi.IB()
-    ib.client = MagicMock()
-    ib.client.isConnected.return_value = isConnected
-    ib.client.getReqId.return_value = REQ_ID
-    return ib
+    client = MagicMock()
+    ib.client = client
+    client.isConnected.return_value = isConnected
+    client.getReqId.return_value = REQ_ID
+    return ib, client
 
 
-async def request(ib: ibi.IB) -> asyncio.Task[dt.datetime]:
+async def request(ib: ibi.IB[None]) -> asyncio.Task[dt.datetime | None]:
     """A head timestamp request, started and waiting for its answer."""
     contract = ibi.Stock("AAPL", "SMART", "USD")
     task = asyncio.ensure_future(ib.reqHeadTimeStampAsync(contract, "TRADES", True, 2))
@@ -36,7 +37,7 @@ async def request(ib: ibi.IB) -> asyncio.Task[dt.datetime]:
     return task
 
 
-async def abandon(task: asyncio.Task[dt.datetime]) -> None:
+async def abandon(task: asyncio.Task[dt.datetime | None]) -> None:
     """Stop waiting for the answer, as a caller's timeout does: cancel the
     waiting task."""
     task.cancel()
@@ -44,64 +45,64 @@ async def abandon(task: asyncio.Task[dt.datetime]) -> None:
         await task
 
 
-async def test_an_answered_request_is_cancelled():
-    ib = connected()
+async def test_an_answered_request_is_cancelled() -> None:
+    ib, client = connected()
     task = await request(ib)
     ib.wrapper.headTimestamp(REQ_ID, "1609459200")
     assert await task == dt.datetime(2021, 1, 1, tzinfo=dt.UTC)
-    ib.client.cancelHeadTimeStamp.assert_called_once_with(REQ_ID)
+    client.cancelHeadTimeStamp.assert_called_once_with(REQ_ID)
 
 
-async def test_a_request_whose_answer_fails_to_parse_is_cancelled():
-    ib = connected()
+async def test_a_request_whose_answer_fails_to_parse_is_cancelled() -> None:
+    ib, client = connected()
     task = await request(ib)
     ib.wrapper.headTimestamp(REQ_ID, "not a time")
     with pytest.raises(ValueError):
         await task
-    ib.client.cancelHeadTimeStamp.assert_called_once_with(REQ_ID)
+    client.cancelHeadTimeStamp.assert_called_once_with(REQ_ID)
 
 
-async def test_an_abandoned_request_is_cancelled():
-    ib = connected()
+async def test_an_abandoned_request_is_cancelled() -> None:
+    ib, client = connected()
     await abandon(await request(ib))
-    ib.client.cancelHeadTimeStamp.assert_called_once_with(REQ_ID)
+    client.cancelHeadTimeStamp.assert_called_once_with(REQ_ID)
 
 
-async def test_nothing_is_sent_once_disconnected():
-    ib = connected(isConnected=False)
+async def test_nothing_is_sent_once_disconnected() -> None:
+    ib, client = connected(isConnected=False)
     task = await request(ib)
     ib.wrapper.headTimestamp(REQ_ID, "1609459200")
     await task
-    ib.client.cancelHeadTimeStamp.assert_not_called()
+    client.cancelHeadTimeStamp.assert_not_called()
 
 
-async def test_many_abandoned_requests_each_free_their_slot():
+async def test_many_abandoned_requests_each_free_their_slot() -> None:
     """More than IBKR's 50 open requests, each given up on: every one is
     cancelled, so none stays open."""
-    ib = connected()
+    ib, client = connected()
     for _ in range(60):
         await abandon(await request(ib))
-    assert ib.client.cancelHeadTimeStamp.call_count == 60
+    assert client.cancelHeadTimeStamp.call_count == 60
 
 
-async def test_an_abandoned_request_is_not_left_registered():
-    ib = connected()
+async def test_an_abandoned_request_is_not_left_registered() -> None:
+    ib, _ = connected()
     await abandon(await request(ib))
     assert len(ib.wrapper.requests) == 0
 
 
-async def test_a_refused_request_answers_none_and_is_cancelled():
-    ib = connected()
+async def test_a_refused_request_answers_none_and_is_cancelled() -> None:
+    ib, client = connected()
     task = await request(ib)
     ib.wrapper.error(REQ_ID, 162, "Historical Market Data Service error", "")
     assert await task is None
-    ib.client.cancelHeadTimeStamp.assert_called_once_with(REQ_ID)
+    client.cancelHeadTimeStamp.assert_called_once_with(REQ_ID)
 
 
-async def test_a_request_cancelled_by_hand_is_cancelled_with_ibkr_once():
-    ib = connected()
+async def test_a_request_cancelled_by_hand_is_cancelled_with_ibkr_once() -> None:
+    ib, client = connected()
     task = await request(ib)
     ib.cancelHeadTimeStamp(REQ_ID)
     with pytest.raises(asyncio.CancelledError):
         await task
-    ib.client.cancelHeadTimeStamp.assert_called_once_with(REQ_ID)
+    client.cancelHeadTimeStamp.assert_called_once_with(REQ_ID)

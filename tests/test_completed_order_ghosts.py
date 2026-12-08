@@ -20,12 +20,12 @@ from ib_async.order import Order, OrderState, OrderStatus
 
 
 def _completed(
-    ib: ibi.IB,
+    ib: ibi.IB[None],
     permId: int,
     status: str,
     clientId: int = 169,
     completedStatus: str = "",
-):
+) -> ibi.Trade:
     contract = ibi.Stock("ABC", "SMART", "USD")
     contract.conId = 100 + permId
     order = Order(orderId=9000 + permId, permId=permId, clientId=clientId)
@@ -37,7 +37,7 @@ def _completed(
     return ib.wrapper.permId2Trade[permId]
 
 
-def test_unset_status_classifies_inactive_and_stays_out_of_open_trades():
+def test_unset_status_classifies_inactive_and_stays_out_of_open_trades() -> None:
     ib = ibi.IB()
     trade = _completed(ib, 42, status="")
 
@@ -49,7 +49,7 @@ def test_unset_status_classifies_inactive_and_stays_out_of_open_trades():
     assert any("raw status ''" in entry.message for entry in trade.log)
 
 
-def test_unrecognized_status_classifies_inactive_with_raw_log():
+def test_unrecognized_status_classifies_inactive_with_raw_log() -> None:
     ib = ibi.IB()
     trade = _completed(ib, 43, status="SomeNewBrokerStatus")
 
@@ -61,7 +61,7 @@ def test_unrecognized_status_classifies_inactive_with_raw_log():
     )
 
 
-def test_recognized_terminal_status_is_preserved_verbatim():
+def test_recognized_terminal_status_is_preserved_verbatim() -> None:
     ib = ibi.IB()
     trade = _completed(ib, 44, status="Filled")
 
@@ -72,14 +72,14 @@ def test_recognized_terminal_status_is_preserved_verbatim():
     assert not any("raw status" in entry.message for entry in trade.log)
 
 
-def test_completed_trade_carries_owning_client_id():
+def test_completed_trade_carries_owning_client_id() -> None:
     ib = ibi.IB()
     trade = _completed(ib, 45, status="Cancelled", clientId=169)
 
     assert trade.orderStatus.clientId == 169
 
 
-def test_existing_live_trade_is_normalized_terminal_by_completed_echo():
+def test_existing_live_trade_is_normalized_terminal_by_completed_echo() -> None:
     ib = ibi.IB()
     contract = ibi.Stock("ABC", "SMART", "USD")
     contract.conId = 146
@@ -116,12 +116,14 @@ TWS_1051_PHRASINGS = [
 
 
 @pytest.mark.parametrize(("text", "terminal"), TWS_1051_PHRASINGS)
-def test_terminal_from_completed_maps_tws_1051_phrasings(text, terminal):
+def test_terminal_from_completed_maps_tws_1051_phrasings(
+    text: str, terminal: str
+) -> None:
     assert OrderStatus.terminalFromCompleted(text) == terminal
 
 
 @pytest.mark.parametrize("status", sorted(OrderStatus.DoneStates))
-def test_terminal_from_completed_keeps_plain_done_states(status):
+def test_terminal_from_completed_keeps_plain_done_states(status: str) -> None:
     assert OrderStatus.terminalFromCompleted(status) == status
 
 
@@ -129,14 +131,14 @@ def test_terminal_from_completed_keeps_plain_done_states(status):
     "text",
     ["", "Submitted", "SomeNewBrokerStatus", "Filled Size:", "Cancelled by "],
 )
-def test_terminal_from_completed_rejects_everything_else(text):
+def test_terminal_from_completed_rejects_everything_else(text: str) -> None:
     assert OrderStatus.terminalFromCompleted(text) is None
 
 
 @pytest.mark.parametrize(("text", "terminal"), TWS_1051_PHRASINGS)
 def test_tws_1051_completed_status_text_reports_its_terminal_state(
-    caplog, text, terminal
-):
+    caplog: pytest.LogCaptureFixture, text: str, terminal: str
+) -> None:
     ib = ibi.IB()
     trade = _completed(ib, 50, status="", completedStatus=text)
 
@@ -147,7 +149,7 @@ def test_tws_1051_completed_status_text_reports_its_terminal_state(
     assert any(f"raw status {text!r}" in entry.message for entry in trade.log)
 
 
-def test_tws_1051_text_terminalizes_an_existing_live_trade_correctly():
+def test_tws_1051_text_terminalizes_an_existing_live_trade_correctly() -> None:
     """The completed echo for an order this session already saw live
     must land on Filled, not the Inactive fallback."""
     ib = ibi.IB()

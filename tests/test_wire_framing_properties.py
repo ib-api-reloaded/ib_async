@@ -44,7 +44,7 @@ class RecordingDecoder:
 
 
 text = st.text(
-    alphabet=st.characters(exclude_categories=("Cs",), exclude_characters="\x00"),
+    alphabet=st.characters(exclude_categories=["Cs"], exclude_characters="\x00"),
     max_size=8,
 )
 textFrame = st.tuples(st.integers(1, 200), st.lists(text, max_size=6)).map(

@@ -244,11 +244,11 @@ select = [
   "RUF100",
   # no assert for runtime checks in the library (python -O strips them)
   "S101",
-  # every parameter and return annotated, and no Any; tests, examples and
-  # docs/conf.py are exempt until their own pass
+  # every parameter and return annotated, and no Any. marimo notebooks are
+  # exempt: marimo owns each cell's signature and rewrites it on save
   "ANN",
 ]
-per-file-ignores = { "tests/**" = ["S101", "ANN"], "scripts/**" = ["S101"], "examples/**" = ["ANN"], "examples/notebooks/**" = ["I002", "ANN"], "docs/**" = ["ANN"] }
+per-file-ignores = { "tests/**" = ["S101"], "scripts/**" = ["S101"], "examples/notebooks/**" = ["I002", "ANN"] }
 ignore = [
   "E402", # Module level import not at top of file
   "SIM102", # collapsible-if: nested ifs often read clearer

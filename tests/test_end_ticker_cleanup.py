@@ -16,7 +16,7 @@ import ib_async as ibi
 from ib_async._subscriptions import MktDataSub
 
 
-def test_subscription_close_removes_registry_ticker_view():
+def test_subscription_close_removes_registry_ticker_view() -> None:
     """Closing a Subscription removes the per-reqId ticker view used by
     the tick hot path, so late ticks find no ticker and become no-ops."""
     ib = ibi.IB()

@@ -65,8 +65,12 @@ def counts(asks: list[Ask]) -> dict[str, int]:
 )
 @examples()
 def test_connect_sends_startup_requests_for_settings(
-    flags, readonly, accounts, chooseAccount, masterClientId
-):
+    flags: list[StartupFetch],
+    readonly: bool,
+    accounts: list[str],
+    chooseAccount: bool,
+    masterClientId: int | None,
+) -> None:
     fields = StartupFetch(0)
     for flag in flags:
         fields |= flag

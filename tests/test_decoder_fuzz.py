@@ -34,12 +34,12 @@ fields = st.lists(
 )
 
 
-def decoder() -> tuple[ibi.IB, Decoder]:
+def decoder() -> tuple[ibi.IB[None], Decoder[None]]:
     ib = ibi.IB()
     return ib, Decoder(ib.wrapper)
 
 
-def assert_valid_frame_decodes(ib: ibi.IB, dec: Decoder) -> None:
+def assert_valid_frame_decodes(ib: ibi.IB[None], dec: Decoder[None]) -> None:
     """Check that a current-time frame still answers a current-time request."""
     req = ib.wrapper.requests.currentTime.open(SingletonKey("currentTime"))
     frame = CurrentTime_pb2.CurrentTime(currentTime=1700000000)
@@ -50,7 +50,7 @@ def assert_valid_frame_decodes(ib: ibi.IB, dec: Decoder) -> None:
 
 @given(msgId=st.sampled_from([47, 56, 69, 70, 3]), body=fields)
 @examples()
-def test_malformed_text_frame_is_dropped(msgId, body):
+def test_malformed_text_frame_is_dropped(msgId: int, body: list[str]) -> None:
     """tickEFP (47) is the one text message read; any other is counted
     as unknown."""
     ib, dec = decoder()
@@ -60,14 +60,14 @@ def test_malformed_text_frame_is_dropped(msgId, body):
 
 @given(msgId=st.sampled_from(sorted(_PROTO_MESSAGES)), payload=st.binary(max_size=64))
 @examples()
-def test_random_protobuf_bytes_are_dropped(msgId, payload):
+def test_random_protobuf_bytes_are_dropped(msgId: int, payload: bytes) -> None:
     ib, dec = decoder()
     dec.processProtoBuf(msgId, payload)
     assert_valid_frame_decodes(ib, dec)
 
 
 @pytest.mark.parametrize("msgId", sorted(_PROTO_MESSAGES))
-def test_empty_protobuf_message_is_handled(msgId):
+def test_empty_protobuf_message_is_handled(msgId: int) -> None:
     """An empty message is valid protobuf with every field at its default."""
     ib, dec = decoder()
     dec.processProtoBuf(msgId, b"")

@@ -35,14 +35,18 @@ Answer = (
     | datetime
     | list[ibi.HistogramData]
     | list[ibi.HistoricalTick]
+    | list[ibi.HistoricalTickBidAsk]
+    | list[ibi.HistoricalTickLast]
     | list[ibi.ContractDetails]
-    | list[ibi.Contract | list[ibi.Contract | None] | None]
+    | list[ibi.Contract | None]
     | list[ibi.ContractDetails | None]
     | ibi.OptionComputation
     | ibi.HistoricalSchedule
     | ibi.OrderState
     | list[ibi.ContractDescription]
     | list[ibi.DepthMktDataDescription]
+    | list[ibi.SmartComponent]
+    | list[ibi.Ticker]
     | str
     | int
     | list[ibi.Position]
@@ -58,7 +62,7 @@ Answer = (
     | None
 )
 # The types a request method returns when called. It returns a live
-# object, a flag, or an awaitable for the answer.
+# object, a flag, the FA XML, or an awaitable for the answer.
 Started = (
     ibi.Ticker
     | ibi.Trade
@@ -67,6 +71,7 @@ Started = (
     | ibi.PnL
     | ibi.PnLSingle
     | bool
+    | str
     | None
     | Awaitable[Answer]
 )

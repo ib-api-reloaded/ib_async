@@ -16,9 +16,11 @@ Coverage strategy:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from decimal import Decimal
 
 import pytest
+from google.protobuf.message import Message
 
 from ib_async._pb import (
     AccountSummary_pb2,
@@ -75,7 +77,7 @@ from ib_async._proto.accounts import (
 # ---------------------------------------------------------------------------
 
 
-def test_account_value_empty_proto_returns_empty_strings():
+def test_account_value_empty_proto_returns_empty_strings() -> None:
     args = createUpdateAccountValueArgs(AccountValue_pb2.AccountValue())
     assert args.tag == ""
     assert args.val == ""
@@ -83,7 +85,7 @@ def test_account_value_empty_proto_returns_empty_strings():
     assert args.account == ""
 
 
-def test_account_value_partial_proto_returns_partial_args():
+def test_account_value_partial_proto_returns_partial_args() -> None:
     proto = AccountValue_pb2.AccountValue()
     proto.key = "NetLiquidation"
     proto.value = "12345.67"
@@ -95,7 +97,7 @@ def test_account_value_partial_proto_returns_partial_args():
     assert args.account == ""
 
 
-def test_account_value_wire_key_maps_to_domain_tag():
+def test_account_value_wire_key_maps_to_domain_tag() -> None:
     """Wire field name is ``key``; domain dataclass uses ``tag``.
     Mapping is mandatory or every account-value tag becomes empty.
     """
@@ -108,7 +110,7 @@ def test_account_value_wire_key_maps_to_domain_tag():
     assert av.account == "DU1"
 
 
-def test_account_value_modelCode_is_always_empty_for_this_proto():
+def test_account_value_modelCode_is_always_empty_for_this_proto() -> None:
     """``AccountValue`` proto carries no ``modelCode`` — only
     ``AccountUpdateMulti`` does."""
     proto = AccountValue_pb2.AccountValue(key="AccountType", value="FA")
@@ -121,7 +123,7 @@ def test_account_value_modelCode_is_always_empty_for_this_proto():
 # ---------------------------------------------------------------------------
 
 
-def test_account_summary_empty_proto():
+def test_account_summary_empty_proto() -> None:
     args = createAccountSummaryArgs(AccountSummary_pb2.AccountSummary())
     assert args.reqId == 0
     assert args.account == ""
@@ -130,7 +132,7 @@ def test_account_summary_empty_proto():
     assert args.currency == ""
 
 
-def test_account_summary_full_round_trip():
+def test_account_summary_full_round_trip() -> None:
     proto = AccountSummary_pb2.AccountSummary(
         reqId=42,
         account="DU1",
@@ -146,19 +148,19 @@ def test_account_summary_full_round_trip():
     assert args.currency == "USD"
 
 
-def test_account_summary_request_proto_carries_every_field():
+def test_account_summary_request_proto_carries_every_field() -> None:
     proto = createAccountSummaryRequestProto(7, "All", "NetLiquidation,TotalCashValue")
     assert proto.reqId == 7
     assert proto.group == "All"
     assert proto.tags == "NetLiquidation,TotalCashValue"
 
 
-def test_cancel_account_summary_proto_carries_reqId():
+def test_cancel_account_summary_proto_carries_reqId() -> None:
     proto = createCancelAccountSummaryProto(7)
     assert proto.reqId == 7
 
 
-def test_cancel_account_summary_round_trip_via_serialize():
+def test_cancel_account_summary_round_trip_via_serialize() -> None:
     """Round-trip through SerializeToString is what the wire actually
     sends — verifies HasField semantics are right."""
     proto = createCancelAccountSummaryProto(7)
@@ -172,7 +174,7 @@ def test_cancel_account_summary_round_trip_via_serialize():
 # ---------------------------------------------------------------------------
 
 
-def test_account_update_multi_empty_proto():
+def test_account_update_multi_empty_proto() -> None:
     args = createAccountUpdateMultiArgs(AccountUpdateMulti_pb2.AccountUpdateMulti())
     assert args.reqId == 0
     assert args.account == ""
@@ -182,7 +184,7 @@ def test_account_update_multi_empty_proto():
     assert args.currency == ""
 
 
-def test_account_update_multi_wire_key_maps_to_domain_tag():
+def test_account_update_multi_wire_key_maps_to_domain_tag() -> None:
     proto = AccountUpdateMulti_pb2.AccountUpdateMulti(
         reqId=7,
         account="DU1",
@@ -200,7 +202,7 @@ def test_account_update_multi_wire_key_maps_to_domain_tag():
     assert args.currency == "USD"
 
 
-def test_account_updates_multi_request_proto_round_trip_with_false_flag():
+def test_account_updates_multi_request_proto_round_trip_with_false_flag() -> None:
     """proto3 default for unset bool is False — caller passing True
     must round-trip through SerializeToString."""
     proto = createAccountUpdatesMultiRequestProto(7, "DU1", "MODEL_A", True)
@@ -212,7 +214,7 @@ def test_account_updates_multi_request_proto_round_trip_with_false_flag():
     assert decoded.ledgerAndNLV is True
 
 
-def test_cancel_account_updates_multi_carries_reqId():
+def test_cancel_account_updates_multi_carries_reqId() -> None:
     proto = createCancelAccountUpdatesMultiProto(42)
     decoded = CancelAccountUpdatesMulti_pb2.CancelAccountUpdatesMulti()
     decoded.ParseFromString(proto.SerializeToString())
@@ -224,13 +226,13 @@ def test_cancel_account_updates_multi_carries_reqId():
 # ---------------------------------------------------------------------------
 
 
-def test_account_data_request_proto_carries_every_field():
+def test_account_data_request_proto_carries_every_field() -> None:
     proto = createAccountDataRequestProto(True, "DU1")
     assert proto.subscribe is True
     assert proto.acctCode == "DU1"
 
 
-def test_account_data_request_subscribe_false_round_trips():
+def test_account_data_request_subscribe_false_round_trips() -> None:
     proto = createAccountDataRequestProto(False, "DU1")
     # We didn't set subscribe explicitly to avoid the proto3 zero-value
     # silent-default trap; verify the serializer carries the False.
@@ -244,41 +246,43 @@ def test_account_data_request_subscribe_false_round_trips():
 # ---------------------------------------------------------------------------
 
 
-def test_position_empty_proto_yields_none_numerics():
+def test_position_empty_proto_yields_none_numerics() -> None:
     pos = createPosition(Position_pb2.Position())
     assert pos.account == ""
     assert pos.position is None
     assert pos.avgCost is None
 
 
-def test_position_garbage_position_string_returns_none():
+def test_position_garbage_position_string_returns_none() -> None:
     proto = Position_pb2.Position(account="DU1", position="not-a-number", avgCost=0.0)
     pos = createPosition(proto)
     assert pos.account == "DU1"
     assert pos.position is None  # safe_decimal swallows the InvalidOperation
 
 
-def test_position_nan_position_string_returns_none():
+def test_position_nan_position_string_returns_none() -> None:
     proto = Position_pb2.Position(account="DU1", position="nan")
     pos = createPosition(proto)
     assert pos.position is None
 
 
-def test_position_empty_position_string_returns_none():
+def test_position_empty_position_string_returns_none() -> None:
     """Empty-but-set string must come through as ``None``, not crash."""
     proto = Position_pb2.Position(account="DU1", position="")
     pos = createPosition(proto)
     assert pos.position is None
 
 
-def test_position_valid_decimal_string_round_trips():
+def test_position_valid_decimal_string_round_trips() -> None:
     proto = Position_pb2.Position(account="DU1", position="100", avgCost=150.25)
     pos = createPosition(proto)
     assert pos.position == Decimal(100)
     assert pos.avgCost == Decimal("150.25")
 
 
-def test_position_avgCost_double_routes_through_str_to_avoid_float_imprecision():
+def test_position_avgCost_double_routes_through_str_to_avoid_float_imprecision() -> (
+    None
+):
     """``avgCost`` is wire ``double``. Routing through ``str()`` keeps
     the representation tidy — Decimal(0.1) is gibberish but
     Decimal(str(0.1)) is "0.1". This test guards the str() routing."""
@@ -287,7 +291,7 @@ def test_position_avgCost_double_routes_through_str_to_avoid_float_imprecision()
     assert pos.avgCost == Decimal("0.1")
 
 
-def test_position_args_helper_returns_wrapper_args_in_order():
+def test_position_args_helper_returns_wrapper_args_in_order() -> None:
     """The args helper exists so the decoder dispatch can splat into
     ``Wrapper.position(*args)`` without naming each."""
     proto = Position_pb2.Position(account="DU1", position="100", avgCost=150.25)
@@ -299,7 +303,7 @@ def test_position_args_helper_returns_wrapper_args_in_order():
     assert args.avgCost == Decimal("150.25")
 
 
-def test_position_with_no_contract_yields_default_contract():
+def test_position_with_no_contract_yields_default_contract() -> None:
     """Defensive — if upstream ever omits the contract sub-message,
     don't crash; produce an empty Contract."""
     proto = Position_pb2.Position(account="DU1", position="100", avgCost=150.25)
@@ -313,7 +317,7 @@ def test_position_with_no_contract_yields_default_contract():
 # ---------------------------------------------------------------------------
 
 
-def test_position_multi_empty_proto_yields_zeros_and_nones():
+def test_position_multi_empty_proto_yields_zeros_and_nones() -> None:
     args = createPositionMultiArgs(PositionMulti_pb2.PositionMulti())
     assert args.reqId == 0
     assert args.account == ""
@@ -322,7 +326,7 @@ def test_position_multi_empty_proto_yields_zeros_and_nones():
     assert args.avgCost is None
 
 
-def test_position_multi_full_round_trip():
+def test_position_multi_full_round_trip() -> None:
     proto = PositionMulti_pb2.PositionMulti(
         reqId=42, account="DU1", modelCode="MODEL_A", position="100", avgCost=150.25
     )
@@ -336,7 +340,7 @@ def test_position_multi_full_round_trip():
     assert args.avgCost == Decimal("150.25")
 
 
-def test_positions_multi_request_proto_round_trip():
+def test_positions_multi_request_proto_round_trip() -> None:
     proto = createPositionsMultiRequestProto(7, "DU1", "MODEL_A")
     decoded = PositionsMultiRequest_pb2.PositionsMultiRequest()
     decoded.ParseFromString(proto.SerializeToString())
@@ -345,7 +349,7 @@ def test_positions_multi_request_proto_round_trip():
     assert decoded.modelCode == "MODEL_A"
 
 
-def test_cancel_positions_multi_carries_reqId():
+def test_cancel_positions_multi_carries_reqId() -> None:
     proto = createCancelPositionsMultiProto(7)
     decoded = CancelPositionsMulti_pb2.CancelPositionsMulti()
     decoded.ParseFromString(proto.SerializeToString())
@@ -357,12 +361,12 @@ def test_cancel_positions_multi_carries_reqId():
 # ---------------------------------------------------------------------------
 
 
-def test_positions_request_proto_serializes_empty():
+def test_positions_request_proto_serializes_empty() -> None:
     proto = createPositionsRequestProto()
     assert proto.SerializeToString() == b""
 
 
-def test_cancel_positions_proto_serializes_empty():
+def test_cancel_positions_proto_serializes_empty() -> None:
     proto = createCancelPositionsProto()
     assert proto.SerializeToString() == b""
 
@@ -372,7 +376,7 @@ def test_cancel_positions_proto_serializes_empty():
 # ---------------------------------------------------------------------------
 
 
-def test_portfolio_value_empty_proto_yields_all_none():
+def test_portfolio_value_empty_proto_yields_all_none() -> None:
     item = createPortfolioItem(PortfolioValue_pb2.PortfolioValue())
     assert item.position is None
     assert item.marketPrice is None
@@ -383,13 +387,13 @@ def test_portfolio_value_empty_proto_yields_all_none():
     assert item.account == ""
 
 
-def test_portfolio_value_garbage_position_returns_none():
+def test_portfolio_value_garbage_position_returns_none() -> None:
     proto = PortfolioValue_pb2.PortfolioValue(position="not-a-number")
     item = createPortfolioItem(proto)
     assert item.position is None
 
 
-def test_portfolio_value_full_round_trip():
+def test_portfolio_value_full_round_trip() -> None:
     proto = PortfolioValue_pb2.PortfolioValue(
         position="100",
         marketPrice=150.25,
@@ -410,7 +414,7 @@ def test_portfolio_value_full_round_trip():
     assert item.account == "DU1"
 
 
-def test_update_portfolio_args_helper_returns_8_fields():
+def test_update_portfolio_args_helper_returns_8_fields() -> None:
     proto = PortfolioValue_pb2.PortfolioValue(
         position="100",
         marketPrice=150.25,
@@ -427,16 +431,16 @@ def test_update_portfolio_args_helper_returns_8_fields():
 # ---------------------------------------------------------------------------
 
 
-def test_managed_accounts_empty_proto():
+def test_managed_accounts_empty_proto() -> None:
     assert createManagedAccountsList(ManagedAccounts_pb2.ManagedAccounts()) == ""
 
 
-def test_managed_accounts_carries_csv_string():
+def test_managed_accounts_carries_csv_string() -> None:
     proto = ManagedAccounts_pb2.ManagedAccounts(accountsList="DU1,DU2,DU3")
     assert createManagedAccountsList(proto) == "DU1,DU2,DU3"
 
 
-def test_managed_accounts_request_proto_serializes_empty():
+def test_managed_accounts_request_proto_serializes_empty() -> None:
     assert createManagedAccountsRequestProto().SerializeToString() == b""
 
 
@@ -445,20 +449,20 @@ def test_managed_accounts_request_proto_serializes_empty():
 # ---------------------------------------------------------------------------
 
 
-def test_family_code_empty_proto():
+def test_family_code_empty_proto() -> None:
     fc = createFamilyCode(FamilyCode_pb2.FamilyCode())
     assert fc.accountID == ""
     assert fc.familyCodeStr == ""
 
 
-def test_family_code_full_round_trip():
+def test_family_code_full_round_trip() -> None:
     proto = FamilyCode_pb2.FamilyCode(accountId="DU1", familyCode="ABC123")
     fc = createFamilyCode(proto)
     assert fc.accountID == "DU1"
     assert fc.familyCodeStr == "ABC123"
 
 
-def test_family_codes_repeated_round_trip():
+def test_family_codes_repeated_round_trip() -> None:
     proto = FamilyCodes_pb2.FamilyCodes()
     a = proto.familyCodes.add()
     a.accountId, a.familyCode = "DU1", "ABC123"
@@ -470,11 +474,11 @@ def test_family_codes_repeated_round_trip():
     assert codes[1].familyCodeStr == "DEF456"
 
 
-def test_family_codes_empty_repeated_returns_empty_list():
+def test_family_codes_empty_repeated_returns_empty_list() -> None:
     assert createFamilyCodes(FamilyCodes_pb2.FamilyCodes()) == []
 
 
-def test_family_codes_request_proto_serializes_empty():
+def test_family_codes_request_proto_serializes_empty() -> None:
     assert createFamilyCodesRequestProto().SerializeToString() == b""
 
 
@@ -483,14 +487,14 @@ def test_family_codes_request_proto_serializes_empty():
 # ---------------------------------------------------------------------------
 
 
-def test_fa_request_proto_carries_data_type():
+def test_fa_request_proto_carries_data_type() -> None:
     proto = createFARequestProto(2)
     decoded = FARequest_pb2.FARequest()
     decoded.ParseFromString(proto.SerializeToString())
     assert decoded.faDataType == 2
 
 
-def test_fa_replace_proto_carries_every_field():
+def test_fa_replace_proto_carries_every_field() -> None:
     proto = createFAReplaceProto(7, 2, "<xml/>")
     decoded = FAReplace_pb2.FAReplace()
     decoded.ParseFromString(proto.SerializeToString())
@@ -499,26 +503,26 @@ def test_fa_replace_proto_carries_every_field():
     assert decoded.xml == "<xml/>"
 
 
-def test_receive_fa_empty_proto():
+def test_receive_fa_empty_proto() -> None:
     args = createReceiveFAArgs(ReceiveFA_pb2.ReceiveFA())
     assert args.faDataType == 0
     assert args.xml == ""
 
 
-def test_receive_fa_full_round_trip():
+def test_receive_fa_full_round_trip() -> None:
     proto = ReceiveFA_pb2.ReceiveFA(faDataType=2, xml="<xml/>")
     args = createReceiveFAArgs(proto)
     assert args.faDataType == 2
     assert args.xml == "<xml/>"
 
 
-def test_replace_fa_end_empty_proto():
+def test_replace_fa_end_empty_proto() -> None:
     args = createReplaceFAEndArgs(ReplaceFAEnd_pb2.ReplaceFAEnd())
     assert args.reqId == 0
     assert args.text == ""
 
 
-def test_replace_fa_end_full_round_trip():
+def test_replace_fa_end_full_round_trip() -> None:
     proto = ReplaceFAEnd_pb2.ReplaceFAEnd(reqId=7, text="ok")
     args = createReplaceFAEndArgs(proto)
     assert args.reqId == 7
@@ -539,7 +543,9 @@ def test_replace_fa_end_full_round_trip():
         createFamilyCodesRequestProto,
     ],
 )
-def test_empty_body_request_envelopes_serialize_to_empty_bytes(factory):
+def test_empty_body_request_envelopes_serialize_to_empty_bytes(
+    factory: Callable[[], Message],
+) -> None:
     """Send-side gating in Client wraps the serialized bytes in the
     +200 framing. Empty body must be truly empty so the wire framing
     is just the 4-byte msgId, no trailing payload."""

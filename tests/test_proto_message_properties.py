@@ -56,7 +56,7 @@ int64s = st.one_of(
 uint32s = st.one_of(st.sampled_from([0, 1, UNSET_INT]), st.integers(0, 10**6))
 uint64s = st.one_of(st.sampled_from([0, 1, 1_700_000_000]), st.integers(0, 10**9))
 
-SCALARS = {
+SCALARS: dict[int, st.SearchStrategy[int | float | bool | str | bytes]] = {
     FD.TYPE_DOUBLE: doubles,
     FD.TYPE_FLOAT: st.floats(-1e6, 1e6, allow_nan=False, width=32),
     FD.TYPE_INT64: int64s,
@@ -94,7 +94,8 @@ def isTimeField(field: FD) -> bool:
 
 def scalar(field: FD) -> st.SearchStrategy[int | float | bool | str | bytes]:
     if field.type == FD.TYPE_ENUM:
-        return st.sampled_from([v.number for v in field.enum_type.values])
+        numbers: list[int] = [v.number for v in field.enum_type.values]
+        return st.sampled_from(numbers)
     if isTimeField(field):
         return ibDatetimes
     return SCALARS[field.type]
@@ -146,14 +147,16 @@ def messageFor(draw: st.DrawFn, msgId: int) -> Message:
     return message
 
 
-def decoder() -> tuple[ibi.IB, Decoder]:
+def decoder() -> tuple[ibi.IB[None], Decoder[None], MagicMock]:
+    """A decoder for a new IB, and the mock logger it logs to."""
     ib = ibi.IB()
     dec = Decoder(ib.wrapper)
-    dec.logger = MagicMock()
-    return ib, dec
+    logger = MagicMock()
+    dec.logger = logger
+    return ib, dec, logger
 
 
-def assert_valid_frame_decodes(ib: ibi.IB, dec: Decoder) -> None:
+def assert_valid_frame_decodes(ib: ibi.IB[None], dec: Decoder[None]) -> None:
     req = ib.wrapper.requests.currentTime.open(SingletonKey("currentTime"))
     message = CurrentTime_pb2.CurrentTime(currentTime=1700000000)
     dec.processProtoBuf(49, message.SerializeToString())
@@ -166,7 +169,7 @@ def test_well_formed_message_converts_without_an_exception(
     msgId: int, data: st.DataObject
 ) -> None:
     message = data.draw(messageFor(msgId))
-    ib, dec = decoder()
+    ib, dec, logger = decoder()
     dec.processProtoBuf(msgId, message.SerializeToString())
-    dec.logger.exception.assert_not_called()
+    logger.exception.assert_not_called()
     assert_valid_frame_decodes(ib, dec)

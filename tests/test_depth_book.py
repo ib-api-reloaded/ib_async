@@ -29,7 +29,7 @@ def _prices(rows: Sequence[DOMLevel]) -> list[float]:
     return [row.price for row in rows]
 
 
-def _depthTicker(reqId: int = 1) -> tuple[ibi.IB, ibi.Ticker]:
+def _depthTicker(reqId: int = 1) -> tuple[ibi.IB[None], ibi.Ticker[None]]:
     ib = ibi.IB()
     contract = ibi.Stock("QQQ", "ISLAND", "USD")
     contract.conId = 1000 + reqId
@@ -70,14 +70,16 @@ def _depthTicker(reqId: int = 1) -> tuple[ibi.IB, ibi.Ticker]:
         (7, 0, [3, 2, 1]),
     ],
 )
-def test_apply_row_operation(operation, position, expected):
+def test_apply_row_operation(
+    operation: int, position: int, expected: list[int]
+) -> None:
     book = _book(3, 2, 1)
     book.apply(BID, operation, position, 9.0, 1.0)
     assert _prices(book.bids) == expected
     assert book.asks == ()
 
 
-def test_apply_delete_returns_removed_row_and_others_return_none():
+def test_apply_delete_returns_removed_row_and_others_return_none() -> None:
     book = _book(3, 2, 1)
     assert book.apply(BID, DELETE, 1, 0.0, 0.0) == DOMLevel(2, 1.0, "")
     assert book.apply(BID, DELETE, 5, 0.0, 0.0) is None
@@ -85,7 +87,7 @@ def test_apply_delete_returns_removed_row_and_others_return_none():
     assert book.apply(BID, INSERT, 0, 8.0, 1.0) is None
 
 
-def test_apply_routes_by_side_and_keeps_market_maker():
+def test_apply_routes_by_side_and_keeps_market_maker() -> None:
     book = DepthBook()
     book.apply(ASK, INSERT, 0, 101.0, 5.0, "ARCA")
     book.apply(BID, INSERT, 0, 100.0, 7.0, "NSDQ")
@@ -93,7 +95,9 @@ def test_apply_routes_by_side_and_keeps_market_maker():
     assert book.bids == (DOMLevel(100.0, 7.0, "NSDQ"),)
 
 
-def test_out_of_range_rows_are_logged_at_debug(caplog):
+def test_out_of_range_rows_are_logged_at_debug(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     book = _book(3)
     with caplog.at_level("DEBUG", logger="ib_async.depth"):
         book.apply(BID, DELETE, 4, 0.0, 0.0)
@@ -102,7 +106,7 @@ def test_out_of_range_rows_are_logged_at_debug(caplog):
     assert "row 4 of a 1-row bid side" in caplog.records[0].getMessage()
 
 
-def test_set_rows_replaces_one_side_from_any_iterable():
+def test_set_rows_replaces_one_side_from_any_iterable() -> None:
     book = _book(3, 2)
     bids = (DOMLevel(p, 1.0, "") for p in (5, 4, 1))  # generator: any iterable
     book.setRows(BID, bids)
@@ -111,7 +115,7 @@ def test_set_rows_replaces_one_side_from_any_iterable():
     assert _prices(book.asks) == [6]
 
 
-def test_clear_empties_both_sides_and_returns_removed_rows():
+def test_clear_empties_both_sides_and_returns_removed_rows() -> None:
     book = DepthBook()
     book.apply(BID, INSERT, 0, 1.0, 1.0)
     book.apply(ASK, INSERT, 0, 2.0, 1.0)
@@ -121,7 +125,7 @@ def test_clear_empties_both_sides_and_returns_removed_rows():
     assert book.clear() == ((), ())
 
 
-def test_repr_shows_both_sides():
+def test_repr_shows_both_sides() -> None:
     book = _book(3)
     assert repr(book) == (
         "DepthBook(bids=(DOMLevel(price=3, size=1.0, marketMaker=''),), asks=())"
@@ -133,7 +137,7 @@ def test_repr_shows_both_sides():
 # ---------------------------------------------------------------------------
 
 
-def test_book_sides_are_immutable_snapshots():
+def test_book_sides_are_immutable_snapshots() -> None:
     book = _book(3, 2)
     bids = book.bids
     with pytest.raises((TypeError, AttributeError)):
@@ -143,7 +147,7 @@ def test_book_sides_are_immutable_snapshots():
     assert _prices(book.bids) == [2]
 
 
-def test_book_row_mappings_are_detached():
+def test_book_row_mappings_are_detached() -> None:
     book = _book(3, 2)
     view = book.bidsByRow()
     assert view == {0: DOMLevel(3, 1.0, ""), 1: DOMLevel(2, 1.0, "")}
@@ -152,7 +156,7 @@ def test_book_row_mappings_are_detached():
     assert book.asksByRow() == {}
 
 
-def test_ticker_sides_are_immutable_snapshots():
+def test_ticker_sides_are_immutable_snapshots() -> None:
     ticker = ibi.Ticker()
     ticker.dom.apply(BID, INSERT, 0, 100.0, 1.0)
     ticker.dom.apply(BID, INSERT, 1, 99.0, 1.0)
@@ -167,7 +171,7 @@ def test_ticker_sides_are_immutable_snapshots():
     assert sorted(ticker.domBids, key=lambda row: row.price)  # usable as-is
 
 
-def test_ticker_row_mappings_are_detached():
+def test_ticker_row_mappings_are_detached() -> None:
     ticker = ibi.Ticker()
     ticker.dom.apply(BID, INSERT, 0, 100.0, 1.0)
     view = ticker.domBidsDict
@@ -178,7 +182,7 @@ def test_ticker_row_mappings_are_detached():
     assert ticker.domBidsDict == {}
 
 
-def test_ticker_assignment_replaces_rows_without_sharing_the_input():
+def test_ticker_assignment_replaces_rows_without_sharing_the_input() -> None:
     ticker = ibi.Ticker()
     rows = [DOMLevel(5.0, 1.0, "")]
     ticker.domBids = rows
@@ -188,7 +192,7 @@ def test_ticker_assignment_replaces_rows_without_sharing_the_input():
     assert _prices(ticker.domAsks) == [6.0]
 
 
-def test_ticker_repr_hides_an_empty_book_and_shows_a_populated_one():
+def test_ticker_repr_hides_an_empty_book_and_shows_a_populated_one() -> None:
     ticker = ibi.Ticker()
     assert "dom=" not in repr(ticker)
     ticker.dom.apply(BID, INSERT, 0, 100.0, 1.0)
@@ -200,7 +204,7 @@ def test_ticker_repr_hides_an_empty_book_and_shows_a_populated_one():
 # ---------------------------------------------------------------------------
 
 
-def test_mid_book_insert_and_delete_shift_rows():
+def test_mid_book_insert_and_delete_shift_rows() -> None:
     """Single-exchange depth sends inserts and deletes in the middle of the
     book; rows below must move rather than be overwritten or left as gaps."""
     ib, ticker = _depthTicker()
@@ -216,7 +220,7 @@ def test_mid_book_insert_and_delete_shift_rows():
     assert ticker.domBids[0] == DOMLevel(99.5, 4, "")
 
 
-def test_delete_tick_reports_removed_price_and_zero_size():
+def test_delete_tick_reports_removed_price_and_zero_size() -> None:
     ib, ticker = _depthTicker()
     update = ib.wrapper.updateMktDepthL2
     update(1, 0, "", INSERT, ASK, 101.0, 10)
@@ -230,7 +234,7 @@ def test_delete_tick_reports_removed_price_and_zero_size():
     )
 
 
-def test_out_of_range_positions_never_raise():
+def test_out_of_range_positions_never_raise() -> None:
     ib, ticker = _depthTicker()
     update = ib.wrapper.updateMktDepthL2
     update(1, 5, "", UPDATE, BID, 98.0, 1)  # below the rows held: dropped
@@ -241,7 +245,7 @@ def test_out_of_range_positions_never_raise():
     assert len(ticker.domTicks) == 4  # every message is still reported
 
 
-def test_market_depth_reset_emits_deletes_and_clears_book():
+def test_market_depth_reset_emits_deletes_and_clears_book() -> None:
     ib, ticker = _depthTicker()
     update = ib.wrapper.updateMktDepthL2
     update(1, 0, "", INSERT, ASK, 101.0, 10)

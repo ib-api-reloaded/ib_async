@@ -28,19 +28,19 @@ def _fresh_ticker() -> Ticker:
     return ticker
 
 
-def test_repr_does_not_raise_on_fresh_ticker():
+def test_repr_does_not_raise_on_fresh_ticker() -> None:
     ticker = _fresh_ticker()
     text = repr(ticker)
     assert "AAPL" in text
 
 
-def test_repr_does_not_raise_after_post_init_blank():
+def test_repr_does_not_raise_after_post_init_blank() -> None:
     # default-constructed (no contract) — must not raise either.
     ticker = Ticker()
     repr(ticker)
 
 
-def test_copy_preserves_field_values():
+def test_copy_preserves_field_values() -> None:
     ticker = _fresh_ticker()
     duplicate = copy.copy(ticker)
     assert duplicate.bid == 100.5
@@ -49,7 +49,7 @@ def test_copy_preserves_field_values():
     assert duplicate.contract == ticker.contract
 
 
-def test_deepcopy_preserves_field_values_and_isolates_mutation():
+def test_deepcopy_preserves_field_values_and_isolates_mutation() -> None:
     ticker = _fresh_ticker()
     ticker.ticks.append(("synthetic",))  # type: ignore[arg-type]
     duplicate = copy.deepcopy(ticker)
@@ -60,7 +60,7 @@ def test_deepcopy_preserves_field_values_and_isolates_mutation():
     assert len(duplicate.ticks) == 2
 
 
-def test_copy_does_not_reset_via_post_init():
+def test_copy_does_not_reset_via_post_init() -> None:
     # __post_init__ uses ``self.created`` as a guard so a copy is not
     # re-blanked. Copying after fields have been set must preserve them.
     ticker = _fresh_ticker()
@@ -70,7 +70,7 @@ def test_copy_does_not_reset_via_post_init():
     assert duplicate.bid == 999.0
 
 
-def test_pickle_roundtrip_preserves_market_fields():
+def test_pickle_roundtrip_preserves_market_fields() -> None:
     ticker = _fresh_ticker()
     blob = pickle.dumps(ticker)
     restored = pickle.loads(blob)
@@ -80,12 +80,12 @@ def test_pickle_roundtrip_preserves_market_fields():
     assert restored.contract == ticker.contract
 
 
-def test_post_init_assigns_a_real_update_event():
+def test_post_init_assigns_a_real_update_event() -> None:
     ticker = Ticker()
     assert isinstance(ticker.updateEvent, TickerUpdateEvent)
 
 
-def test_slots_prevent_attribute_typos():
+def test_slots_prevent_attribute_typos() -> None:
     # If slots=True is in effect, adding an undeclared attribute must raise.
     # This is a smoke test: if someone disables slots later this catches it.
     ticker = _fresh_ticker()

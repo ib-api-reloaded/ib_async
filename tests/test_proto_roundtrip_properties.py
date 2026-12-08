@@ -9,9 +9,11 @@ Decimal, and ids, flags and codes read back as sent.
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from hypothesis import given
 
+from ib_async import Contract, Order
 from ib_async._pb import Contract_pb2
 from ib_async._proto.contracts import createContract, createContractProto
 from ib_async._proto.orders import createOrder, createOrderProto
@@ -19,8 +21,11 @@ from ib_async.util import dataclassAsDict
 from tests._property import examples
 from tests._strategies import SCALAR_FIELDS, contracts, orders
 
+if TYPE_CHECKING:
+    from ib_async.util import FieldValue
 
-def comparable(value: object) -> object:
+
+def comparable(value: FieldValue) -> FieldValue:
     """Convert numbers to Decimal for comparison; return others unchanged."""
     if isinstance(value, float | Decimal):
         return Decimal(str(value))
@@ -29,7 +34,7 @@ def comparable(value: object) -> object:
 
 @given(order=orders())
 @examples()
-def test_order_round_trip(order):
+def test_order_round_trip(order: Order) -> None:
     sent = dataclassAsDict(order)
     proto = createOrderProto(order)
     decoded = createOrder(proto, orderId=order.orderId)
@@ -41,7 +46,7 @@ def test_order_round_trip(order):
 
 @given(contract=contracts())
 @examples()
-def test_contract_round_trip(contract):
+def test_contract_round_trip(contract: Contract) -> None:
     proto = createContractProto(contract)
     assert isinstance(proto, Contract_pb2.Contract)
     decoded = createContract(proto)

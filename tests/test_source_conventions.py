@@ -84,7 +84,7 @@ def test_no_class_is_changed_after_its_body(path: Path) -> None:
             owner = target.value.id
             dunder = target.attr.startswith("__") and target.attr.endswith("__")
             if owner in classes | {"cls"} or (dunder and owner != "self"):
-                patched.append(f"{owner}.{target.attr} (line {node.lineno})")
+                patched.append(f"{owner}.{target.attr} (line {target.lineno})")
     assert not patched, f"classes changed after their body: {', '.join(patched)}"
 
 
@@ -125,7 +125,7 @@ def test_importing_a_module_sets_no_attribute_of_anything(path: Path) -> None:
         ):
             patched.append(f"setattr(...) (line {node.lineno})")
         patched += [
-            f"{ast.unparse(target)} (line {node.lineno})"
+            f"{ast.unparse(target)} (line {target.lineno})"
             for target in targets
             if isinstance(target, ast.Attribute)
         ]
@@ -300,7 +300,7 @@ def test_each_blocking_ib_method_returns_what_its_async_sibling_does() -> None:
     assert not mismatched, "; ".join(mismatched)
 
 
-def test_importing_ib_async_patches_no_class():
+def test_importing_ib_async_patches_no_class() -> None:
     """A class has the methods its body defines: importing ib_async adds
     none to the classes it exports or to another library's."""
     classes = [v for v in vars(ib_async).values() if isinstance(v, type)]

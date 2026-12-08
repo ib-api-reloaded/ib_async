@@ -7,7 +7,7 @@ from ib_async._subscriptions import MktDataSub
 from ib_async.ticker import _NEWS_MAXLEN, Ticker
 
 
-def test_tickNews_populates_contract_from_active_ticker():
+def test_tickNews_populates_contract_from_active_ticker() -> None:
     """When a ticker is registered for the incoming reqId (the normal
     streaming-news flow via reqMktData), the emitted NewsTick carries the
     originating contract as a typed snapshot."""
@@ -39,7 +39,7 @@ def test_tickNews_populates_contract_from_active_ticker():
     assert news.contract is not contract
 
 
-def test_tickNews_falls_back_to_request_contract():
+def test_tickNews_falls_back_to_request_contract() -> None:
     """When no Subscription is registered but a one-shot Request carries
     the originating contract, the fallback lookup still populates the
     contract on the emitted NewsTick."""
@@ -58,7 +58,7 @@ def test_tickNews_falls_back_to_request_contract():
     assert captured[0].contract.symbol == "MSFT"
 
 
-def test_tickNews_contract_none_when_reqId_unknown():
+def test_tickNews_contract_none_when_reqId_unknown() -> None:
     """When neither map knows the reqId, the NewsTick still emits with
     contract=None rather than raising."""
     ib = IB()
@@ -71,7 +71,7 @@ def test_tickNews_contract_none_when_reqId_unknown():
     assert captured[0].contract is None
 
 
-def test_tickNews_appends_to_ticker_news_deque_and_caps_at_maxlen():
+def test_tickNews_appends_to_ticker_news_deque_and_caps_at_maxlen() -> None:
     """Each ``tickNews`` for a known reqId appends a NewsTick onto the
     matching ``Ticker.news`` deque. The deque is sized so the oldest
     item rolls off automatically — bounded memory for the lifetime of
@@ -99,7 +99,7 @@ def test_tickNews_appends_to_ticker_news_deque_and_caps_at_maxlen():
     assert len(ib.wrapper.newsTicks) == overflow
 
 
-def test_tickNews_unknown_reqId_does_not_touch_any_ticker_deque():
+def test_tickNews_unknown_reqId_does_not_touch_any_ticker_deque() -> None:
     """Bulletin-style news with no matching Ticker leaves every Ticker's
     deque untouched. The global event still fires."""
     ib = IB()
@@ -113,7 +113,7 @@ def test_tickNews_unknown_reqId_does_not_touch_any_ticker_deque():
     assert len(ib.wrapper.newsTicks) == 1
 
 
-def test_priceSizeTick_writes_tickAttrib_to_ticker():
+def test_priceSizeTick_writes_tickAttrib_to_ticker() -> None:
     """``priceSizeTick`` with a decoded ``TickAttrib`` writes the flags
     onto the Ticker so a holder of the Ticker reference can read
     pastLimit / preOpen / canAutoExecute without subscribing to the

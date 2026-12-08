@@ -42,11 +42,11 @@ def _stock(conId: int) -> Stock:
     return s
 
 
-def _ticker(contract) -> Ticker:
+def _ticker(contract: ibi.Contract) -> Ticker:
     return Ticker(contract=contract, defaults=ibi.IBDefaults())
 
 
-def _registry_with_mock_client():
+def _registry_with_mock_client() -> tuple[SubscriptionRegistry, MagicMock]:
     """Build a registry whose close() will route cancels to a MagicMock client."""
     reg = SubscriptionRegistry()
     reg._wrapper = MagicMock()
@@ -57,7 +57,7 @@ def _registry_with_mock_client():
 # ---- type identity ---------------------------------------------------------
 
 
-def test_market_data_kind_resolves_per_class_and_per_instance():
+def test_market_data_kind_resolves_per_class_and_per_instance() -> None:
     contract = _stock(1)
     md = MktDataSub(reqId=1, contract=contract, ticker=_ticker(contract))
     tbt = TickByTickSub(
@@ -77,7 +77,7 @@ def test_market_data_kind_resolves_per_class_and_per_instance():
 # ---- registration ----------------------------------------------------------
 
 
-def test_add_indexes_market_data_subscription():
+def test_add_indexes_market_data_subscription() -> None:
     contract = _stock(42)
     ticker = _ticker(contract)
     sub = MktDataSub(reqId=10, contract=contract, ticker=ticker)
@@ -93,7 +93,7 @@ def test_add_indexes_market_data_subscription():
     assert len(reg) == 1
 
 
-def test_add_rejects_duplicate_reqid():
+def test_add_rejects_duplicate_reqid() -> None:
     contract = _stock(1)
     reg = SubscriptionRegistry()
     reg.add(MktDataSub(reqId=5, contract=contract, ticker=_ticker(contract)))
@@ -101,7 +101,7 @@ def test_add_rejects_duplicate_reqid():
         reg.add(MktDepthSub(reqId=5, contract=contract, ticker=_ticker(contract)))
 
 
-def test_add_rejects_duplicate_market_data_pair():
+def test_add_rejects_duplicate_market_data_pair() -> None:
     contract = _stock(7)
     reg = SubscriptionRegistry()
     reg.add(MktDataSub(reqId=11, contract=contract, ticker=_ticker(contract)))
@@ -110,7 +110,7 @@ def test_add_rejects_duplicate_market_data_pair():
         reg.add(MktDataSub(reqId=12, contract=contract, ticker=_ticker(contract)))
 
 
-def test_add_distinguishes_tickbytick_kinds():
+def test_add_distinguishes_tickbytick_kinds() -> None:
     contract = _stock(100)
     reg = SubscriptionRegistry()
     a = TickByTickSub(
@@ -125,7 +125,7 @@ def test_add_distinguishes_tickbytick_kinds():
     assert reg.find_market_data(100, "BidAsk") is b
 
 
-def test_add_indexes_pnl_subscriptions():
+def test_add_indexes_pnl_subscriptions() -> None:
     reg = SubscriptionRegistry()
     pnl_sub = PnLSub(
         reqId=30,
@@ -151,7 +151,7 @@ def test_add_indexes_pnl_subscriptions():
 # ---- close -----------------------------------------------------------------
 
 
-def test_close_sends_cancel_and_unregisters():
+def test_close_sends_cancel_and_unregisters() -> None:
     reg, client = _registry_with_mock_client()
     contract = _stock(1)
     sub = MktDataSub(reqId=50, contract=contract, ticker=_ticker(contract))
@@ -167,7 +167,7 @@ def test_close_sends_cancel_and_unregisters():
     assert reg.find_market_data(1, "mktData") is None
 
 
-def test_close_is_idempotent():
+def test_close_is_idempotent() -> None:
     reg, client = _registry_with_mock_client()
     contract = _stock(1)
     sub = MktDepthSub(reqId=51, contract=contract, ticker=_ticker(contract))
@@ -180,7 +180,7 @@ def test_close_is_idempotent():
     client.cancelMktDepth.assert_called_once_with(51, False)
 
 
-def test_close_with_send_cancel_false_skips_client_call():
+def test_close_with_send_cancel_false_skips_client_call() -> None:
     reg, client = _registry_with_mock_client()
     contract = _stock(1)
     sub = MktDataSub(reqId=52, contract=contract, ticker=_ticker(contract))
@@ -192,7 +192,7 @@ def test_close_with_send_cancel_false_skips_client_call():
     assert reg.get_sub(52) is None
 
 
-def test_close_skips_cancel_for_snapshot_mktdata():
+def test_close_skips_cancel_for_snapshot_mktdata() -> None:
     reg, client = _registry_with_mock_client()
     contract = _stock(1)
     sub = MktDataSub(
@@ -207,7 +207,7 @@ def test_close_skips_cancel_for_snapshot_mktdata():
     assert sub.closed is True
 
 
-def test_close_sets_done_on_realtime_bars_update_event():
+def test_close_sets_done_on_realtime_bars_update_event() -> None:
     reg, _ = _registry_with_mock_client()
     contract = _stock(1)
     bars = RealTimeBarList()
@@ -222,7 +222,7 @@ def test_close_sets_done_on_realtime_bars_update_event():
     assert bars.updateEvent.done() is True
 
 
-def test_close_sets_done_on_scanner_data_list():
+def test_close_sets_done_on_scanner_data_list() -> None:
     reg, _ = _registry_with_mock_client()
     contract = _stock(1)
     dataList = ScanDataList()
@@ -232,7 +232,7 @@ def test_close_sets_done_on_scanner_data_list():
     assert dataList.updateEvent.done() is True
 
 
-def test_close_does_not_set_done_on_shared_ticker():
+def test_close_does_not_set_done_on_shared_ticker() -> None:
     """Ticker is pooled across mktData/tickByTick/mktDepth — closing one
     must not break the others' event stream."""
     reg, _ = _registry_with_mock_client()
@@ -252,7 +252,7 @@ def test_close_does_not_set_done_on_shared_ticker():
 # ---- registration for a send -----------------------------------------------
 
 
-def test_a_subscription_whose_send_raises_is_unregistered():
+def test_a_subscription_whose_send_raises_is_unregistered() -> None:
     """The encoder refused the request, so nothing was sent: no index keeps
     the subscription, no cancel goes out, and the shared Ticker stays live."""
     reg, client = _registry_with_mock_client()
@@ -272,7 +272,7 @@ def test_a_subscription_whose_send_raises_is_unregistered():
     assert ticker.updateEvent.done() is False
 
 
-def test_a_pooled_ticker_no_stream_was_sent_for_leaves_the_pool():
+def test_a_pooled_ticker_no_stream_was_sent_for_leaves_the_pool() -> None:
     """The send that raised was the only one for the Ticker: it never
     subscribed, so it is not left in the pool (``ib.tickers()``)."""
     ib = ibi.IB()
@@ -290,7 +290,7 @@ def test_a_pooled_ticker_no_stream_was_sent_for_leaves_the_pool():
     assert reg.ticker_for_contract(contract) is None
 
 
-def test_a_failed_send_leaves_a_ticker_a_live_stream_feeds():
+def test_a_failed_send_leaves_a_ticker_a_live_stream_feeds() -> None:
     """A send that raises for a Ticker a live stream feeds leaves it in
     the pool, live and with its data."""
     ib = ibi.IB()
@@ -314,7 +314,7 @@ def test_a_failed_send_leaves_a_ticker_a_live_stream_feeds():
     assert not ticker.updateEvent.done() and ticker.bid == 99.5
 
 
-def test_a_pnl_subscription_whose_send_raises_is_unregistered():
+def test_a_pnl_subscription_whose_send_raises_is_unregistered() -> None:
     reg, client = _registry_with_mock_client()
     pnl = PnLSub(
         reqId=81,
@@ -343,7 +343,7 @@ def test_a_pnl_subscription_whose_send_raises_is_unregistered():
     client.cancelPnLSingle.assert_not_called()
 
 
-def test_a_subscription_whose_send_returns_stays_registered():
+def test_a_subscription_whose_send_returns_stays_registered() -> None:
     reg, _ = _registry_with_mock_client()
     sub = RealTimeBarsSub(reqId=83, contract=_stock(1), bars=RealTimeBarList())
 
@@ -354,7 +354,7 @@ def test_a_subscription_whose_send_returns_stays_registered():
     assert sub.closed is False
 
 
-def test_sending_without_a_subscription_registers_nothing():
+def test_sending_without_a_subscription_registers_nothing() -> None:
     reg, _ = _registry_with_mock_client()
 
     with reg.sending(None):
@@ -365,7 +365,7 @@ def test_sending_without_a_subscription_registers_nothing():
     assert len(reg) == 0
 
 
-def test_a_subscription_the_registry_refuses_is_never_sent():
+def test_a_subscription_the_registry_refuses_is_never_sent() -> None:
     """A duplicate is refused before the block runs, and the live
     subscription it duplicates is left alone."""
     reg, _ = _registry_with_mock_client()
@@ -395,7 +395,7 @@ def _bag(*leg_conIds: int) -> Bag:
     return Bag(symbol="SPX", exchange="SMART", currency="USD", comboLegs=legs)
 
 
-def test_bag_market_data_is_indexed_and_findable_by_contract():
+def test_bag_market_data_is_indexed_and_findable_by_contract() -> None:
     """A bag has conId==0 but must still be indexed — via its synthetic
     comboLeg identity — so it can be deduped and cancelled by contract."""
     bag = _bag(111, 222)
@@ -409,7 +409,7 @@ def test_bag_market_data_is_indexed_and_findable_by_contract():
     assert reg.find_market_data(0, "mktData") is None
 
 
-def test_distinct_bags_do_not_collide():
+def test_distinct_bags_do_not_collide() -> None:
     """Two spreads with different legs are distinct subscriptions."""
     bag_a = _bag(111, 222)
     bag_b = _bag(333, 444)
@@ -423,7 +423,7 @@ def test_distinct_bags_do_not_collide():
     assert reg.find_market_data_for_contract(bag_b, "mktData") is b
 
 
-def test_identical_bag_resubscribe_is_deduped():
+def test_identical_bag_resubscribe_is_deduped() -> None:
     """A second, separately-constructed bag with identical legs collapses
     onto the same index entry (so ``reqMktData`` dedups it)."""
     reg = SubscriptionRegistry()
@@ -434,7 +434,7 @@ def test_identical_bag_resubscribe_is_deduped():
         )
 
 
-def test_bag_close_removes_from_market_data_index():
+def test_bag_close_removes_from_market_data_index() -> None:
     reg, client = _registry_with_mock_client()
     bag = _bag(111, 222)
     sub = MktDataSub(reqId=205, contract=bag, ticker=_ticker(bag))
@@ -446,7 +446,7 @@ def test_bag_close_removes_from_market_data_index():
     assert reg.find_market_data_for_contract(bag, "mktData") is None
 
 
-def test_unqualified_non_bag_contract_is_not_indexed():
+def test_unqualified_non_bag_contract_is_not_indexed() -> None:
     """A genuinely-unqualified contract (conId==0, not a bag) has no stable
     identity, so it is never indexed and unrelated callers must not collapse
     under a shared ``(0, kind)`` key."""
@@ -462,7 +462,7 @@ def test_unqualified_non_bag_contract_is_not_indexed():
 # ---- close_all -------------------------------------------------------------
 
 
-def test_close_all_drops_every_subscription():
+def test_close_all_drops_every_subscription() -> None:
     reg, _ = _registry_with_mock_client()
     c1, c2 = _stock(1), _stock(2)
     reg.add(MktDataSub(reqId=80, contract=c1, ticker=_ticker(c1)))
@@ -480,13 +480,13 @@ def test_close_all_drops_every_subscription():
 # ---- Wrapper integration ---------------------------------------------------
 
 
-def test_wrapper_has_fresh_subscription_registry():
+def test_wrapper_has_fresh_subscription_registry() -> None:
     ib = ibi.IB()
     assert isinstance(ib.wrapper.subscriptions, SubscriptionRegistry)
     assert len(ib.wrapper.subscriptions) == 0
 
 
-def test_wrapper_reset_replaces_subscription_registry():
+def test_wrapper_reset_replaces_subscription_registry() -> None:
     ib = ibi.IB()
     first = ib.wrapper.subscriptions
     contract = _stock(1)
@@ -498,11 +498,11 @@ def test_wrapper_reset_replaces_subscription_registry():
     assert len(ib.wrapper.subscriptions) == 0
 
 
-def test_the_registry_repr_does_not_print_its_wrapper():
+def test_the_registry_repr_does_not_print_its_wrapper() -> None:
     assert "Wrapper(" not in repr(ibi.IB().wrapper.subscriptions)
 
 
-def test_a_moved_subscription_keeps_its_bars_in_step():
+def test_a_moved_subscription_keeps_its_bars_in_step() -> None:
     ib = ibi.IB()
     bars = ibi.BarDataList()
     bars.reqId = 1

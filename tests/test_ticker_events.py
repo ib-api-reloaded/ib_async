@@ -12,7 +12,7 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import numbers
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -33,7 +33,7 @@ from ib_async.ticker import (
 
 T0 = datetime(2024, 1, 2, 14, 30, tzinfo=UTC)
 
-FACTORIES: dict[type, Callable[[], Event]] = {
+FACTORIES: dict[type[Event], Callable[[], Event]] = {
     TickerUpdateEvent: lambda: TickerUpdateEvent("updateEvent"),
     Tickfilter: lambda: Tickfilter((4, 5)),
     Midpoints: lambda: Midpoints(()),
@@ -94,34 +94,34 @@ CLASSES = list(FACTORIES)
 
 
 @pytest.mark.parametrize("cls", CLASSES, ids=lambda c: c.__name__)
-def test_is_slotted_dataclass(cls):
+def test_is_slotted_dataclass(cls: type[Event]) -> None:
     assert dataclasses.is_dataclass(cls)
     assert "__slots__" in cls.__dict__
     assert "__dict__" not in cls.__dict__
 
 
 @pytest.mark.parametrize("cls", CLASSES, ids=lambda c: c.__name__)
-def test_declares_its_own_fields(cls):
+def test_declares_its_own_fields(cls: type[Event]) -> None:
     assert set(cls.__dict__["__slots__"]) == DECLARED_FIELDS[cls]
     names = {f.name for f in dataclasses.fields(cls)}
     assert DECLARED_FIELDS[cls] <= names
 
 
 @pytest.mark.parametrize("cls", CLASSES, ids=lambda c: c.__name__)
-def test_instances_have_no_dict(cls):
+def test_instances_have_no_dict(cls: type[Event]) -> None:
     event = FACTORIES[cls]()
     assert not hasattr(event, "__dict__")
     with pytest.raises(AttributeError):
-        event.undeclaredAttribute = 1
+        setattr(event, "undeclaredAttribute", 1)
 
 
 @pytest.mark.parametrize("cls", CLASSES, ids=lambda c: c.__name__)
-def test_constructor_signature_unchanged(cls):
+def test_constructor_signature_unchanged(cls: type[Event]) -> None:
     assert parameters(cls.__init__) == SIGNATURES[cls]
 
 
 @pytest.mark.parametrize("cls", CLASSES, ids=lambda c: c.__name__)
-def test_compares_by_identity(cls):
+def test_compares_by_identity(cls: type[Event]) -> None:
     a = FACTORIES[cls]()
     b = FACTORIES[cls]()
     assert a != b
@@ -137,7 +137,9 @@ def test_compares_by_identity(cls):
     ],
     ids=lambda v: getattr(v, "__name__", ""),
 )
-def test_bar_operators_keep_docstrings(cls, doc_source):
+def test_bar_operators_keep_docstrings(
+    cls: type[_Bars], doc_source: Callable[..., _Bars]
+) -> None:
     assert cls.__doc__ == doc_source.__doc__
 
 
@@ -157,7 +159,7 @@ def _at(seconds: int) -> datetime:
     return T0 + timedelta(seconds=seconds)
 
 
-def _feed(ticker: Ticker, ticks) -> None:
+def _feed(ticker: Ticker, ticks: Sequence[tuple[int, int, float, float]]) -> None:
     """Deliver each tick as its own ticker update."""
     for seconds, tickType, price, size in ticks:
         ticker.time = _at(seconds)
@@ -165,9 +167,9 @@ def _feed(ticker: Ticker, ticks) -> None:
         ticker.updateEvent.emit(ticker)
 
 
-def test_trades_filter_emits_only_trade_ticks():
+def test_trades_filter_emits_only_trade_ticks() -> None:
     ticker = Ticker()
-    received: list[tuple] = []
+    received: list[tuple[datetime, float, float]] = []
     ticker.updateEvent.trades().connect(lambda *args: received.append(args))
 
     _feed(ticker, TICKS)
@@ -179,13 +181,13 @@ def test_trades_filter_emits_only_trade_ticks():
     ]
 
 
-def test_midpoints_emit_ticker_midpoint():
+def test_midpoints_emit_ticker_midpoint() -> None:
     ticker = Ticker()
     ticker.bid = 100.0
     ticker.ask = 101.0
     ticker.bidSize = 1
     ticker.askSize = 1
-    received: list[tuple] = []
+    received: list[tuple[datetime, float, float]] = []
     ticker.updateEvent.midpoints().connect(lambda *args: received.append(args))
 
     _feed(ticker, TICKS[:1])
@@ -203,8 +205,12 @@ def bar(
     count: int,
 ) -> RealTimeBar:
     """The bar expected at ``seconds``; prices as the Decimals they read as."""
-    prices = [Decimal(p) for p in ohlc] if ohlc else [None, None, None, None]
-    return RealTimeBar(_at(seconds), *prices, Decimal(volume), wap, count)
+    first, high, low, close = (
+        [Decimal(p) for p in ohlc] if ohlc else [None, None, None, None]
+    )
+    return RealTimeBar(
+        _at(seconds), first, high, low, close, Decimal(volume), wap, count
+    )
 
 
 def record(bars: _Bars) -> tuple[list[RealTimeBar], list[bool]]:
@@ -216,7 +222,7 @@ def record(bars: _Bars) -> tuple[list[RealTimeBar], list[bool]]:
     return emitted, flags
 
 
-def test_tickbars_from_synthetic_ticks():
+def test_tickbars_from_synthetic_ticks() -> None:
     ticker = Ticker()
     tickBars = ticker.updateEvent.trades().tickbars(2)
     emitted, flags = record(tickBars)
@@ -233,7 +239,7 @@ def test_tickbars_from_synthetic_ticks():
     assert flags == [False, True, False, True, False]
 
 
-def test_volumebars_from_synthetic_ticks():
+def test_volumebars_from_synthetic_ticks() -> None:
     ticker = Ticker()
     volumeBars = ticker.updateEvent.trades().volumebars(3)
     emitted, flags = record(volumeBars)
@@ -251,7 +257,7 @@ def test_volumebars_from_synthetic_ticks():
     assert flags == [False, True, True, False, True]
 
 
-def test_timebars_from_synthetic_ticks():
+def test_timebars_from_synthetic_ticks() -> None:
     ticker = Ticker()
     timer = Event("timer")
     timeBars = ticker.updateEvent.trades().timebars(timer)
@@ -282,7 +288,7 @@ def test_timebars_from_synthetic_ticks():
     assert timeBars._timer is None
 
 
-def test_a_completed_bar_never_changes():
+def test_a_completed_bar_never_changes() -> None:
     ticker = Ticker()
     tickBars = ticker.updateEvent.trades().tickbars(2)
     emitted, _ = record(tickBars)
@@ -296,7 +302,7 @@ def test_a_completed_bar_never_changes():
     assert tickBars.bars[0] is completed
 
 
-def test_midpoint_bars_have_no_volume_and_no_wap():
+def test_midpoint_bars_have_no_volume_and_no_wap() -> None:
     ticker = Ticker()
     ticker.bid, ticker.ask = 100.0, 101.0
     ticker.bidSize, ticker.askSize = 1, 1
@@ -309,7 +315,7 @@ def test_midpoint_bars_have_no_volume_and_no_wap():
     ]
 
 
-def test_ticks_without_a_price_are_skipped():
+def test_ticks_without_a_price_are_skipped() -> None:
     """A midpoint without a bid and ask has no price: it is in no bar."""
     ticker = Ticker()
     tickBars = ticker.updateEvent.midpoints().tickbars(1)
@@ -333,17 +339,17 @@ def test_bar_sizes_are_refused_when_empty(
         make()
 
 
-def test_trades_filter_includes_rt_volume_and_rt_trade_volume():
+def test_trades_filter_includes_rt_volume_and_rt_trade_volume() -> None:
     """Ticks 48 (RT Volume) and 77 (RT Trade Volume, which leaves out
     unreportable trades) are both trades the wrapper records as such."""
     ticker = Ticker()
-    received: list[tuple] = []
+    received: list[tuple[datetime, float, float]] = []
     ticker.updateEvent.trades().connect(lambda *args: received.append(args))
     _feed(ticker, [(0, 48, 10.0, 100), (1, 77, 10.5, 50)])
     assert received == [(_at(0), 10.0, 100), (_at(1), 10.5, 50)]
 
 
-def test_a_tick_without_a_size_adds_no_volume():
+def test_a_tick_without_a_size_adds_no_volume() -> None:
     ticker = Ticker()
     tickBars = ticker.updateEvent.trades().tickbars(2)
 
@@ -354,7 +360,7 @@ def test_a_tick_without_a_size_adds_no_volume():
     ]
 
 
-def test_max_bars_keeps_the_newest_completed_bars():
+def test_max_bars_keeps_the_newest_completed_bars() -> None:
     ticker = Ticker()
     tickBars = ticker.updateEvent.trades().tickbars(1, maxBars=2)
     emitted, _ = record(tickBars)
@@ -367,7 +373,7 @@ def test_max_bars_keeps_the_newest_completed_bars():
     assert tickBars.maxBars == 2
 
 
-def test_max_bars_does_not_count_the_bar_in_progress():
+def test_max_bars_does_not_count_the_bar_in_progress() -> None:
     """The close an empty bar repeats is kept by the operator, not read
     from a bar the cap has dropped."""
     ticker = Ticker()
@@ -385,12 +391,12 @@ def test_max_bars_does_not_count_the_bar_in_progress():
     assert list(timeBars.bars) == [emitted[-1], bar(5, flat, "0", None, 0)]
 
 
-def test_max_bars_keeps_at_least_one_bar():
+def test_max_bars_keeps_at_least_one_bar() -> None:
     with pytest.raises(ValueError, match="at least 1, not 0"):
         TickBars(1, maxBars=0)
 
 
-def test_a_time_bar_before_any_tick_is_no_bar():
+def test_a_time_bar_before_any_tick_is_no_bar() -> None:
     ticker = Ticker()
     timer = Event("timer")
     timeBars = ticker.updateEvent.trades().timebars(timer)
@@ -406,7 +412,7 @@ def test_a_time_bar_before_any_tick_is_no_bar():
     assert [b.time for b in timeBars.bars] == [_at(1), _at(3)]
 
 
-def test_clearing_bars_leaves_the_operator_working():
+def test_clearing_bars_leaves_the_operator_working() -> None:
     """bars is the user's: emptying it mid-bar loses the bars it held,
     and the bar in progress carries on into it."""
     ticker = Ticker()
@@ -429,7 +435,7 @@ def test_clearing_bars_leaves_the_operator_working():
     assert [b.time for b in timeBars.bars] == [_at(0), _at(4)]
 
 
-def test_time_bars_end_with_their_source():
+def test_time_bars_end_with_their_source() -> None:
     """After the ticks end (a disconnect), the timer no longer completes
     bars: nothing is emitted, and bars stays as it was."""
     ticker = Ticker()
@@ -447,7 +453,7 @@ def test_time_bars_end_with_their_source():
     assert (emitted, flags, list(timeBars.bars)) == ([], [False], held)
 
 
-def test_time_bars_end_with_their_timer():
+def test_time_bars_end_with_their_timer() -> None:
     ticker = Ticker()
     timer = Event("timer")
     timeBars = ticker.updateEvent.trades().timebars(timer)
@@ -460,7 +466,7 @@ def test_time_bars_end_with_their_timer():
     assert flags == [] and list(timeBars.bars) == []
 
 
-def test_a_naive_timer_time_is_local_time():
+def test_a_naive_timer_time_is_local_time() -> None:
     ticker = Ticker()
     timer = Event("timer")
     timeBars = ticker.updateEvent.trades().timebars(timer)
@@ -470,7 +476,7 @@ def test_a_naive_timer_time_is_local_time():
     assert bar.time == datetime(2026, 10, 15, 9, 30).astimezone()
 
 
-def test_ticks_without_a_finite_price_or_size():
+def test_ticks_without_a_finite_price_or_size() -> None:
     ticker = Ticker()
     tickBars = ticker.updateEvent.trades().tickbars(2)
     _feed(ticker, [(0, 4, float("inf"), 1), (1, 4, 10.0, float("inf"))])
@@ -484,9 +490,12 @@ def test_ticks_without_a_finite_price_or_size():
     "volume",
     [float("nan"), float("inf"), 0, -1, True, "5", Decimal(-1)],
 )
-def test_a_volume_bar_needs_a_finite_positive_volume(volume):
+def test_a_volume_bar_needs_a_finite_positive_volume(
+    volume: float | str | Decimal,
+) -> None:
     with pytest.raises(ValueError, match="positive volume"):
-        VolumeBars(volume)
+        # Deliberately ill-typed: the str "5" is refused at run time.
+        VolumeBars(volume)  # type: ignore[arg-type]
 
 
 class _Whole:
@@ -516,31 +525,33 @@ numbers.Integral.register(_Whole)
 numbers.Real.register(_Single)
 
 
-def test_bar_sizes_take_any_real_number_type_exactly():
+def test_bar_sizes_take_any_real_number_type_exactly() -> None:
     """A size computed with numpy (a median volume as an int64) is a
     size; a whole number or a Decimal is taken exactly, and any other
     number as it prints, as an Order's numbers are."""
-    assert VolumeBars(_Whole(10_000))._volume == Decimal(10_000)
+    # Deliberately ill-typed: the annotations name int and float, and the
+    # bars take any numbers.Integral and numbers.Real at run time.
+    assert VolumeBars(_Whole(10_000))._volume == Decimal(10_000)  # type: ignore[arg-type]
     assert VolumeBars(Decimal("2500.5"))._volume == Decimal("2500.5")
-    assert VolumeBars(_Single())._volume == Decimal("0.1")
-    tickBars = TickBars(_Whole(3), maxBars=_Whole(2))
+    assert VolumeBars(_Single())._volume == Decimal("0.1")  # type: ignore[arg-type]
+    tickBars = TickBars(_Whole(3), maxBars=_Whole(2))  # type: ignore[arg-type]
     assert (tickBars._count, tickBars.maxBars) == (3, 2)
     assert type(tickBars._count) is int and type(tickBars.maxBars) is int
 
 
-def test_max_bars_is_checked_when_changed():
+def test_max_bars_is_checked_when_changed() -> None:
     tickBars = TickBars(1, maxBars=2)
     tickBars.maxBars = None
     with pytest.raises(ValueError, match="at least 1, not 0"):
         tickBars.maxBars = 0
 
 
-def test_a_bar_cannot_be_changed():
+def test_a_bar_cannot_be_changed() -> None:
     with pytest.raises(dataclasses.FrozenInstanceError):
         bar(0, None, "0", None, 0).close = Decimal(1)  # type: ignore[misc]
 
 
-def test_time_bars_on_an_ended_source_end_at_once():
+def test_time_bars_on_an_ended_source_end_at_once() -> None:
     """After a disconnect ends a ticker's updateEvent, time bars made from
     it are ended, not broken."""
     ticker = Ticker()
@@ -552,7 +563,7 @@ def test_time_bars_on_an_ended_source_end_at_once():
     assert list(timeBars.bars) == []
 
 
-def test_time_bars_on_an_ended_timer_end_at_once():
+def test_time_bars_on_an_ended_timer_end_at_once() -> None:
     ticker = Ticker()
     timer = Event("timer")
     timer.set_done()
@@ -563,7 +574,7 @@ def test_time_bars_on_an_ended_timer_end_at_once():
 
 
 @pytest.mark.parametrize("count", [1.5, 2.5, True])
-def test_bar_counts_are_whole_numbers(count):
+def test_bar_counts_are_whole_numbers(count: float) -> None:
     """A fractional maxBars would fail every trim after the first; a
     fractional tick count would round up silently."""
     with pytest.raises(ValueError, match="whole number"):

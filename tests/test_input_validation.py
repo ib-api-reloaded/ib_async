@@ -3,6 +3,7 @@ unknown wire data is tolerated."""
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 from unittest.mock import MagicMock
 
@@ -13,31 +14,31 @@ from ib_async import util
 from ib_async._subscriptions import MktDataSub
 
 
-def test_forex_pair_must_be_six_letters():
+def test_forex_pair_must_be_six_letters() -> None:
     assert ibi.Forex("EURUSD").symbol == "EUR"
     with pytest.raises(ValueError, match="6 letters"):
         ibi.Forex("EURUS")
 
 
-def test_bracket_order_action_must_be_buy_or_sell():
+def test_bracket_order_action_must_be_buy_or_sell() -> None:
     with pytest.raises(ValueError, match="BUY"):
         ibi.IB().bracketOrder("HOLD", 1, 100, 110, 90)
 
 
 @pytest.mark.parametrize("step", [0, -1])
-def test_time_range_step_must_be_positive(step):
+def test_time_range_step_must_be_positive(step: int) -> None:
     # Take one item only: with a step of 0 an unchecked range never ends.
     with pytest.raises(ValueError, match="positive"):
-        for _ in util.timeRange("10:00:00", "11:00:00", step):
+        for _ in util.timeRange(dt.time(10), dt.time(11), step):
             break
 
 
-def test_format_si_rejects_out_of_range_values():
+def test_format_si_rejects_out_of_range_values() -> None:
     with pytest.raises(ValueError, match="too large"):
         util.formatSI(1e30)
 
 
-def test_unmapped_tick_types_are_skipped(caplog):
+def test_unmapped_tick_types_are_skipped(caplog: pytest.LogCaptureFixture) -> None:
     ib = ibi.IB()
     contract = ibi.Stock("SPY", "SMART", "USD")
     contract.conId = 756733
@@ -51,7 +52,9 @@ def test_unmapped_tick_types_are_skipped(caplog):
     assert len(unmapped) == 3
 
 
-def test_modifying_a_finished_order_is_sent_with_a_warning(caplog):
+def test_modifying_a_finished_order_is_sent_with_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     ib = ibi.IB()
     ib.client = MagicMock()
     contract = ibi.Stock("SPY", "SMART", "USD")

@@ -46,12 +46,12 @@ accountLists = st.lists(st.sampled_from(["DU1", "DU2", "DU3"]), min_size=1, uniq
 )
 @examples()
 def test_api_starts_after_next_valid_id_and_managed_accounts(
-    idFirst,
-    orderId,
-    accounts,
-    secondOrderId,
-    secondAccounts,
-):
+    idFirst: bool,
+    orderId: int,
+    accounts: list[str],
+    secondOrderId: int,
+    secondAccounts: list[str],
+) -> None:
     session = Session()
     task = session.connect(clientId=7)
     client = session.client
@@ -103,7 +103,9 @@ def test_api_starts_after_next_valid_id_and_managed_accounts(
 
 @given(cuts=st.lists(st.integers(0, 1000), max_size=8))
 @examples()
-def test_the_handshake_and_api_start_survive_any_split_of_the_bytes(cuts):
+def test_the_handshake_and_api_start_survive_any_split_of_the_bytes(
+    cuts: list[int],
+) -> None:
     """TCP may deliver the handshake answer, nextValidId and
     managedAccounts in any chunks, a frame split or several together."""
     session = Session()
@@ -124,7 +126,7 @@ def test_the_handshake_and_api_start_survive_any_split_of_the_bytes(cuts):
 
 def test_a_frame_that_is_not_a_handshake_answer_is_logged_and_skipped(
     caplog: pytest.LogCaptureFixture,
-):
+) -> None:
     session = Session()
     task = session.connect()
     with caplog.at_level(logging.ERROR, logger="ib_async.client"):
@@ -138,7 +140,7 @@ def test_a_frame_that_is_not_a_handshake_answer_is_logged_and_skipped(
     assert task.done() and task.exception() is None
 
 
-def test_peer_close_before_connect_emits_no_events():
+def test_peer_close_before_connect_emits_no_events() -> None:
     session = Session()
     with patch.object(session.ib.wrapper, "connectionClosed") as closed:
         session.client._onSocketDisconnected("")
@@ -147,7 +149,7 @@ def test_peer_close_before_connect_emits_no_events():
     assert session.client.connState == Client.DISCONNECTED
 
 
-def test_peer_close_before_api_ready_fails_connect():
+def test_peer_close_before_api_ready_fails_connect() -> None:
     session = Session()
     task = session.connect(clientId=3)
     session.receive(handshake(MAX_CLIENT_VER))
@@ -169,7 +171,7 @@ CLIENT_ID_IN_USE = (
 )
 
 
-def test_client_id_in_use_fails_connect_with_the_server_error():
+def test_client_id_in_use_fails_connect_with_the_server_error() -> None:
     # TWS answers startApi with error 326 and closes the socket. connect
     # has no timeout here, so only the close can end it.
     session = Session()
@@ -188,7 +190,7 @@ def test_client_id_in_use_fails_connect_with_the_server_error():
     assert session.started == 0 and not session.client.isConnected()
 
 
-def test_peer_close_during_handshake_fails_connect():
+def test_peer_close_during_handshake_fails_connect() -> None:
     session = Session()
     task = session.connect()
     session.client._onSocketDisconnected("")
@@ -198,7 +200,7 @@ def test_peer_close_during_handshake_fails_connect():
     assert str(error) == "Peer closed connection during the handshake"
 
 
-def test_client_disconnect_while_connecting_fails_connect():
+def test_client_disconnect_while_connecting_fails_connect() -> None:
     session = Session()
     task = session.connect()
     session.receive(handshake(MAX_CLIENT_VER))
@@ -217,7 +219,7 @@ class RefusingConnection(RecordingConnection):
         raise ConnectionRefusedError(111, "Connect call failed")
 
 
-def test_refused_socket_connect_reports_nothing_to_the_loop():
+def test_refused_socket_connect_reports_nothing_to_the_loop() -> None:
     # A caller retries while the port refuses. Each attempt raises from
     # connectAsync and leaves no unread future failure for the loop's
     # exception handler, which an interactive app shows as a crash.
@@ -243,7 +245,7 @@ def test_refused_socket_connect_reports_nothing_to_the_loop():
     assert session.client._apiStarting is None
 
 
-def test_server_too_old_fails_connect():
+def test_server_too_old_fails_connect() -> None:
     session = Session()
     task = session.connect()
     session.receive(handshake(Client.MinClientVersion - 1))
@@ -256,7 +258,7 @@ def test_server_too_old_fails_connect():
     assert session.conn.closed >= 1
 
 
-def test_error_after_api_start_does_not_mark_a_refusal():
+def test_error_after_api_start_does_not_mark_a_refusal() -> None:
     session = Session()
     ready(session)
     session.receive(errorFrame(-1, 1100, "Connectivity between IBKR and TWS lost."))
@@ -264,7 +266,7 @@ def test_error_after_api_start_does_not_mark_a_refusal():
     assert session.errors == ["Peer closed connection."]
 
 
-def test_ib_connect_raises_client_id_in_use():
+def test_ib_connect_raises_client_id_in_use() -> None:
     session = Session()
     task = session.loop.create_task(
         session.ib.connectAsync("127.0.0.1", 7497, clientId=3, timeout=0)
@@ -279,7 +281,7 @@ def test_ib_connect_raises_client_id_in_use():
     assert not session.ib.isConnected()
 
 
-def test_peer_close_after_api_ready_tears_down_once():
+def test_peer_close_after_api_ready_tears_down_once() -> None:
     session = Session()
     ready(session)
     with patch.object(
@@ -319,7 +321,7 @@ def test_a_request_from_a_peer_close_handler_raises() -> None:
     assert len(session.conn.sent) == sent
 
 
-def test_client_disconnect_tears_down_once():
+def test_client_disconnect_tears_down_once() -> None:
     session = Session()
     ready(session)
     with patch.object(
@@ -336,11 +338,12 @@ def test_client_disconnect_tears_down_once():
         session.client._onSocketDisconnected("")
     closed.assert_called_once()
     assert session.ended == 1 and session.errors == []
-    assert session.client.disconnect() is None  # already disconnected
+    # Already disconnected: the call does not raise.
+    session.client.disconnect()
     assert session.conn.closed == 2
 
 
-def test_open_request_fails_when_peer_closes():
+def test_open_request_fails_when_peer_closes() -> None:
     session = Session()
     ready(session)
     ib = session.ib

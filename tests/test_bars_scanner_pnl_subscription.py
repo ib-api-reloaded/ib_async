@@ -25,12 +25,13 @@ from ib_async._subscriptions import (
 )
 
 
-def _wired_ib():
+def _wired_ib() -> tuple[ibi.IB[None], MagicMock]:
     ib = ibi.IB()
-    ib.client = MagicMock()
-    ib.client.getReqId.side_effect = iter(range(300, 1000))
-    ib.client.isConnected.return_value = False
-    return ib
+    client = MagicMock()
+    ib.client = client
+    client.getReqId.side_effect = iter(range(300, 1000))
+    client.isConnected.return_value = False
+    return ib, client
 
 
 def _stock(conId: int) -> ibi.Stock:
@@ -42,8 +43,8 @@ def _stock(conId: int) -> ibi.Stock:
 # ---- real-time bars -------------------------------------------------------
 
 
-def test_reqRealTimeBars_registers_sub_and_cancel_closes_it():
-    ib = _wired_ib()
+def test_reqRealTimeBars_registers_sub_and_cancel_closes_it() -> None:
+    ib, client = _wired_ib()
     contract = _stock(1)
 
     bars = ib.reqRealTimeBars(contract, 5, "TRADES", False)
@@ -54,7 +55,7 @@ def test_reqRealTimeBars_registers_sub_and_cancel_closes_it():
 
     ib.cancelRealTimeBars(bars)
 
-    ib.client.cancelRealTimeBars.assert_called_once_with(bars.reqId)
+    client.cancelRealTimeBars.assert_called_once_with(bars.reqId)
     assert ib.wrapper.subscriptions.get_sub(bars.reqId) is None
     assert bars.updateEvent.done() is True
 
@@ -62,12 +63,12 @@ def test_reqRealTimeBars_registers_sub_and_cancel_closes_it():
 # ---- historical bars (keepUpToDate) ---------------------------------------
 
 
-def test_keepUpToDate_historical_data_registers_sub():
+def test_keepUpToDate_historical_data_registers_sub() -> None:
     """The keepUpToDate=True path adds a HistoricalBarsSub. We exercise
     just the registration step here (the full reqHistoricalDataAsync is
     integration-shaped); the cancel side is covered by the next test."""
 
-    ib = _wired_ib()
+    ib, client = _wired_ib()
     contract = _stock(2)
 
     # Start an awaitable but never await it — we just want the wire +
@@ -94,7 +95,7 @@ def test_keepUpToDate_historical_data_registers_sub():
     # Closing via cancelHistoricalData unregisters and sets the bars
     # event done.
     ib.cancelHistoricalData(sub.bars)
-    ib.client.cancelHistoricalData.assert_called_once_with(300)
+    client.cancelHistoricalData.assert_called_once_with(300)
     assert ib.wrapper.subscriptions.get_sub(300) is None
     assert sub.bars.updateEvent.done() is True
 
@@ -104,8 +105,8 @@ def test_keepUpToDate_historical_data_registers_sub():
 # ---- scanner --------------------------------------------------------------
 
 
-def test_reqScannerSubscription_registers_and_cancel_closes():
-    ib = _wired_ib()
+def test_reqScannerSubscription_registers_and_cancel_closes() -> None:
+    ib, client = _wired_ib()
     sub_filter = ibi.ScannerSubscription()
     dataList = ib.reqScannerSubscription(sub_filter)
 
@@ -115,7 +116,7 @@ def test_reqScannerSubscription_registers_and_cancel_closes():
 
     ib.cancelScannerSubscription(dataList)
 
-    ib.client.cancelScannerSubscription.assert_called_once_with(dataList.reqId)
+    client.cancelScannerSubscription.assert_called_once_with(dataList.reqId)
     assert ib.wrapper.subscriptions.get_sub(dataList.reqId) is None
     assert dataList.updateEvent.done() is True
 
@@ -123,55 +124,55 @@ def test_reqScannerSubscription_registers_and_cancel_closes():
 # ---- PnL ------------------------------------------------------------------
 
 
-def test_reqPnL_silent_dedupe():
-    ib = _wired_ib()
+def test_reqPnL_silent_dedupe() -> None:
+    ib, client = _wired_ib()
     a = ib.reqPnL("DU1", "")
     b = ib.reqPnL("DU1", "")
     assert a is b
-    assert ib.client.reqPnL.call_count == 1
+    assert client.reqPnL.call_count == 1
     sub = ib.wrapper.subscriptions.get_pnl("DU1", "")
     assert isinstance(sub, PnLSub)
     assert sub.pnl is a
 
 
-def test_cancelPnL_closes_via_registry():
-    ib = _wired_ib()
+def test_cancelPnL_closes_via_registry() -> None:
+    ib, client = _wired_ib()
     ib.reqPnL("DU1", "")
     reqId = ib.wrapper.subscriptions.get_pnl("DU1", "").reqId  # type: ignore[union-attr]
 
     ib.cancelPnL("DU1", "")
 
-    ib.client.cancelPnL.assert_called_once_with(reqId)
+    client.cancelPnL.assert_called_once_with(reqId)
     assert ib.wrapper.subscriptions.get_pnl("DU1", "") is None
     assert ib.wrapper.subscriptions.get_sub(reqId) is None
 
 
-def test_cancelPnL_unknown_returns_quietly():
-    ib = _wired_ib()
+def test_cancelPnL_unknown_returns_quietly() -> None:
+    ib, client = _wired_ib()
     ib.cancelPnL("MISSING", "")
-    ib.client.cancelPnL.assert_not_called()
+    client.cancelPnL.assert_not_called()
 
 
 # ---- PnLSingle ------------------------------------------------------------
 
 
-def test_reqPnLSingle_silent_dedupe():
-    ib = _wired_ib()
+def test_reqPnLSingle_silent_dedupe() -> None:
+    ib, client = _wired_ib()
     a = ib.reqPnLSingle("DU1", "", 42)
     b = ib.reqPnLSingle("DU1", "", 42)
     assert a is b
-    assert ib.client.reqPnLSingle.call_count == 1
+    assert client.reqPnLSingle.call_count == 1
     sub = ib.wrapper.subscriptions.get_pnl_single("DU1", "", 42)
     assert isinstance(sub, PnLSingleSub)
 
 
-def test_cancelPnLSingle_closes_via_registry():
-    ib = _wired_ib()
+def test_cancelPnLSingle_closes_via_registry() -> None:
+    ib, client = _wired_ib()
     ib.reqPnLSingle("DU1", "", 42)
     reqId = ib.wrapper.subscriptions.get_pnl_single("DU1", "", 42).reqId  # type: ignore[union-attr]
 
     ib.cancelPnLSingle("DU1", "", 42)
 
-    ib.client.cancelPnLSingle.assert_called_once_with(reqId)
+    client.cancelPnLSingle.assert_called_once_with(reqId)
     assert ib.wrapper.subscriptions.get_pnl_single("DU1", "", 42) is None
     assert ib.wrapper.subscriptions.get_sub(reqId) is None

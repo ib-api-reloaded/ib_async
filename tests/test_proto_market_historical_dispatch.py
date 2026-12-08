@@ -67,7 +67,9 @@ from ib_async.util import UNSET_DOUBLE
 from tests._helpers import _captureSend, _decodeProtoFrame, _ibAtVersion
 
 
-def _seedTicker(ib, reqId: int, contract: ibi.Contract | None = None):
+def _seedTicker(
+    ib: ibi.IB[None], reqId: int, contract: ibi.Contract | None = None
+) -> ibi.Ticker[None]:
     """Register a real market-data subscription via SubscriptionRegistry
     so the wrapper has a Ticker to update when proto messages arrive."""
 
@@ -84,7 +86,7 @@ def _seedTicker(ib, reqId: int, contract: ibi.Contract | None = None):
 # ===========================================================================
 
 
-def test_tick_price_proto_updates_ticker_bid():
+def test_tick_price_proto_updates_ticker_bid() -> None:
     ib = _ibAtVersion(207)
     ticker = _seedTicker(ib, 7)
     proto = TickPrice_pb2.TickPrice(reqId=7, tickType=1, price=150.25, size="100")
@@ -93,7 +95,7 @@ def test_tick_price_proto_updates_ticker_bid():
     assert ticker.bidSize == 100.0
 
 
-def test_tick_price_proto_without_a_price_shows_nothing():
+def test_tick_price_proto_without_a_price_shows_nothing() -> None:
     """IBKR's unset double is cleared to an absent price; the tick then has
     nothing to show, and the Ticker keeps its values instead of a 0."""
     ib = _ibAtVersion(226)
@@ -110,7 +112,7 @@ def test_tick_price_proto_without_a_price_shows_nothing():
     assert ticker.close is None
 
 
-def test_tick_generic_proto_without_a_value_is_not_halted_or_zero():
+def test_tick_generic_proto_without_a_value_is_not_halted_or_zero() -> None:
     """An unset halted value must never read as "not halted", and an unset
     index future premium never as a premium of 0."""
     ib = _ibAtVersion(226)
@@ -128,7 +130,7 @@ def test_tick_generic_proto_without_a_value_is_not_halted_or_zero():
     assert ticker.halted is ibi.HaltedStatus.NOT_HALTED
 
 
-def test_tick_req_params_proto_without_a_min_tick_keeps_the_ticker_value():
+def test_tick_req_params_proto_without_a_min_tick_keeps_the_ticker_value() -> None:
     ib = _ibAtVersion(226)
     ticker = _seedTicker(ib, 7)
     proto = TickReqParams_pb2.TickReqParams(reqId=7, bboExchange="ARCA")
@@ -141,7 +143,7 @@ def test_tick_req_params_proto_without_a_min_tick_keeps_the_ticker_value():
     assert ticker.minTick == 0.01
 
 
-def test_tick_by_tick_last_without_a_price_is_not_a_trade_at_zero():
+def test_tick_by_tick_last_without_a_price_is_not_a_trade_at_zero() -> None:
     ib = _ibAtVersion(226)
     ticker = _seedTicker(ib, 7)
     proto = TickByTickData_pb2.TickByTickData(reqId=7, tickType=1)
@@ -154,7 +156,7 @@ def test_tick_by_tick_last_without_a_price_is_not_a_trade_at_zero():
     assert ticker.tickByTicks == []
 
 
-def test_tick_size_proto_updates_ticker_volume():
+def test_tick_size_proto_updates_ticker_volume() -> None:
     ib = _ibAtVersion(207)
     ticker = _seedTicker(ib, 7)
     proto = TickSize_pb2.TickSize(reqId=7, tickType=8, size="1000")
@@ -162,7 +164,7 @@ def test_tick_size_proto_updates_ticker_volume():
     assert ticker.volume == 1000.0
 
 
-def test_market_depth_proto_routes_to_depth_dict():
+def test_market_depth_proto_routes_to_depth_dict() -> None:
     ib = _ibAtVersion(207)
     ticker = _seedTicker(ib, 7)
     proto = MarketDepth_pb2.MarketDepth(reqId=7)
@@ -177,7 +179,7 @@ def test_market_depth_proto_routes_to_depth_dict():
     assert ticker.domBidsDict[0].price == 150.0
 
 
-def test_market_depth_l2_proto_carries_market_maker():
+def test_market_depth_l2_proto_carries_market_maker() -> None:
     ib = _ibAtVersion(207)
     ticker = _seedTicker(ib, 7)
     proto = MarketDepthL2_pb2.MarketDepthL2(reqId=7)
@@ -191,7 +193,7 @@ def test_market_depth_l2_proto_carries_market_maker():
     assert ticker.domBidsDict[0].marketMaker == "ARCA"
 
 
-def test_market_data_type_proto_updates_ticker():
+def test_market_data_type_proto_updates_ticker() -> None:
     ib = _ibAtVersion(207)
     ticker = _seedTicker(ib, 7)
     proto = MarketDataType_pb2.MarketDataType(reqId=7, marketDataType=3)
@@ -199,7 +201,7 @@ def test_market_data_type_proto_updates_ticker():
     assert ticker.marketDataType is ibi.MarketDataType.DELAYED
 
 
-def test_market_data_type_proto_without_a_type_reports_nothing():
+def test_market_data_type_proto_without_a_type_reports_nothing() -> None:
     ib = _ibAtVersion(207)
     ticker = _seedTicker(ib, 7)
     proto = MarketDataType_pb2.MarketDataType(reqId=7)
@@ -207,7 +209,7 @@ def test_market_data_type_proto_without_a_type_reports_nothing():
     assert ticker.marketDataType is None
 
 
-def test_reroute_mkt_data_req_proto_does_not_raise():
+def test_reroute_mkt_data_req_proto_does_not_raise() -> None:
     """Wrapper.rerouteMktDataReq is a stub on this client; smoke-test."""
     ib = _ibAtVersion(207)
     proto = RerouteMarketDataRequest_pb2.RerouteMarketDataRequest(
@@ -216,7 +218,7 @@ def test_reroute_mkt_data_req_proto_does_not_raise():
     ib.client.decoder.processProtoBuf(91, proto.SerializeToString())
 
 
-def test_head_timestamp_proto_settles_reqId():
+def test_head_timestamp_proto_settles_reqId() -> None:
     ib = _ibAtVersion(207)
     req = ib.wrapper.requests.headTimestamp.open(ReqIdKey(7))
     assert not req.future.done()
@@ -225,7 +227,7 @@ def test_head_timestamp_proto_settles_reqId():
     assert req.future.done()
 
 
-def test_histogram_data_proto_settles_reqId_with_items():
+def test_histogram_data_proto_settles_reqId_with_items() -> None:
     ib = _ibAtVersion(207)
     req = ib.wrapper.requests.histogramData.open(ReqIdKey(7))
     proto = HistogramData_pb2.HistogramData(reqId=7)
@@ -238,7 +240,7 @@ def test_histogram_data_proto_settles_reqId_with_items():
     assert items[0].price == 150.0
 
 
-def test_historical_data_end_proto_settles_singleton():
+def test_historical_data_end_proto_settles_singleton() -> None:
     ib = _ibAtVersion(207)
     req = ib.wrapper.requests.historicalData.open(ReqIdKey(7), container=[])
     proto = HistoricalDataEnd_pb2.HistoricalDataEnd(
@@ -248,7 +250,7 @@ def test_historical_data_end_proto_settles_singleton():
     assert req.future.done()
 
 
-def test_historical_ticks_answer_datetimes_in_the_default_zone():
+def test_historical_ticks_answer_datetimes_in_the_default_zone() -> None:
     """Tick times come as epoch seconds and are read in the IB's default
     time zone, as bar and execution times are."""
     ib = _ibAtVersion(226)
@@ -264,7 +266,7 @@ def test_historical_ticks_answer_datetimes_in_the_default_zone():
     assert tick.time.tzinfo is zone
 
 
-def test_tick_by_tick_oneof_dispatch_routes_to_all_last():
+def test_tick_by_tick_oneof_dispatch_routes_to_all_last() -> None:
     ib = _ibAtVersion(207)
     ticker = _seedTicker(ib, 7)
     proto = TickByTickData_pb2.TickByTickData(reqId=7, tickType=1)
@@ -281,7 +283,7 @@ def test_tick_by_tick_oneof_dispatch_routes_to_all_last():
     assert len(ticker.tickByTicks) == 1
 
 
-def test_historical_schedule_proto_settles_reqId():
+def test_historical_schedule_proto_settles_reqId() -> None:
     ib = _ibAtVersion(207)
     req = ib.wrapper.requests.historicalSchedule.open(ReqIdKey(7))
     proto = HistoricalSchedule_pb2.HistoricalSchedule(
@@ -304,7 +306,7 @@ def test_historical_schedule_proto_settles_reqId():
 # ===========================================================================
 
 
-def test_req_mkt_data_uses_protobuf_at_gate():
+def test_req_mkt_data_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(206)
     sent = _captureSend(ib)
     contract = ibi.Stock("AAPL", "SMART", "USD")
@@ -318,7 +320,7 @@ def test_req_mkt_data_uses_protobuf_at_gate():
     assert proto.snapshot is True
 
 
-def test_cancel_mkt_data_uses_protobuf_at_gate():
+def test_cancel_mkt_data_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(206)
     sent = _captureSend(ib)
     ib.client.cancelMktData(7)
@@ -329,7 +331,7 @@ def test_cancel_mkt_data_uses_protobuf_at_gate():
     assert proto.reqId == 7
 
 
-def test_req_mkt_depth_uses_protobuf_at_gate():
+def test_req_mkt_depth_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(206)
     sent = _captureSend(ib)
     contract = ibi.Stock("AAPL", "SMART", "USD")
@@ -343,7 +345,7 @@ def test_req_mkt_depth_uses_protobuf_at_gate():
     assert proto.isSmartDepth is True
 
 
-def test_cancel_mkt_depth_uses_protobuf_at_gate():
+def test_cancel_mkt_depth_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(206)
     sent = _captureSend(ib)
     ib.client.cancelMktDepth(7, True)
@@ -355,7 +357,7 @@ def test_cancel_mkt_depth_uses_protobuf_at_gate():
     assert proto.isSmartDepth is True
 
 
-def test_req_market_data_type_uses_protobuf_at_gate():
+def test_req_market_data_type_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(206)
     sent = _captureSend(ib)
     ib.client.reqMarketDataType(3)
@@ -363,7 +365,7 @@ def test_req_market_data_type_uses_protobuf_at_gate():
     assert canonical == REQ_MARKET_DATA_TYPE
 
 
-def test_req_mkt_depth_exchanges_uses_protobuf_at_gate():
+def test_req_mkt_depth_exchanges_uses_protobuf_at_gate() -> None:
     """REQ_MKT_DEPTH_EXCHANGES gates at REST_MESSAGES_3 (213)."""
     ib = _ibAtVersion(213)
     sent = _captureSend(ib)
@@ -373,7 +375,7 @@ def test_req_mkt_depth_exchanges_uses_protobuf_at_gate():
     assert body == b""
 
 
-def test_req_historical_data_uses_protobuf_at_gate():
+def test_req_historical_data_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(208)
     sent = _captureSend(ib)
     contract = ibi.Stock("AAPL", "SMART", "USD")
@@ -390,7 +392,7 @@ def test_req_historical_data_uses_protobuf_at_gate():
     assert proto.keepUpToDate is True
 
 
-def test_cancel_historical_data_uses_protobuf_at_gate():
+def test_cancel_historical_data_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(208)
     sent = _captureSend(ib)
     ib.client.cancelHistoricalData(7)
@@ -401,7 +403,7 @@ def test_cancel_historical_data_uses_protobuf_at_gate():
     assert proto.reqId == 7
 
 
-def test_req_real_time_bars_uses_protobuf_at_gate():
+def test_req_real_time_bars_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(208)
     sent = _captureSend(ib)
     contract = ibi.Stock("AAPL", "SMART", "USD")
@@ -414,7 +416,7 @@ def test_req_real_time_bars_uses_protobuf_at_gate():
     assert proto.useRTH is True
 
 
-def test_req_tick_by_tick_data_uses_protobuf_at_gate():
+def test_req_tick_by_tick_data_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(208)
     sent = _captureSend(ib)
     contract = ibi.Stock("AAPL", "SMART", "USD")
@@ -428,7 +430,7 @@ def test_req_tick_by_tick_data_uses_protobuf_at_gate():
     assert proto.ignoreSize is True
 
 
-def test_cancel_tick_by_tick_data_uses_protobuf_at_gate():
+def test_cancel_tick_by_tick_data_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(208)
     sent = _captureSend(ib)
     ib.client.cancelTickByTickData(7)

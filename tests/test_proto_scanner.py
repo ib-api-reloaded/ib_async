@@ -19,9 +19,11 @@ Coverage strategy:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from decimal import Decimal
 
 import pytest
+from google.protobuf.message import Message
 
 from ib_async._pb import (
     CancelPnL_pb2,
@@ -59,13 +61,13 @@ from ib_async.objects import ScannerSubscription
 # ---------------------------------------------------------------------------
 
 
-def test_scanner_data_empty_proto_yields_zero_reqId_and_empty_elements():
+def test_scanner_data_empty_proto_yields_zero_reqId_and_empty_elements() -> None:
     args = createScannerDataArgs(ScannerData_pb2.ScannerData())
     assert args.reqId == 0
     assert args.elements == []
 
 
-def test_scanner_data_with_zero_elements_returns_empty_list():
+def test_scanner_data_with_zero_elements_returns_empty_list() -> None:
     """reqId set, no repeated elements — the decoder will only emit
     ``scannerDataEnd`` and we must not synthesise a ghost element."""
     proto = ScannerData_pb2.ScannerData(reqId=42)
@@ -74,7 +76,7 @@ def test_scanner_data_with_zero_elements_returns_empty_list():
     assert args.elements == []
 
 
-def test_scanner_data_element_empty_yields_safe_defaults():
+def test_scanner_data_element_empty_yields_safe_defaults() -> None:
     """Bare element with no fields set must produce empty strings, rank=0,
     and a ContractDetails wrapping an empty Contract."""
     args = createScannerDataElementArgs(7, ScannerDataElement_pb2.ScannerDataElement())
@@ -89,7 +91,7 @@ def test_scanner_data_element_empty_yields_safe_defaults():
     assert args.contractDetails.contract.symbol == ""
 
 
-def test_scanner_data_element_wire_comboKey_maps_to_legsStr():
+def test_scanner_data_element_wire_comboKey_maps_to_legsStr() -> None:
     """The wire field is named ``comboKey``; the wrapper signature
     calls it ``legsStr``. Mapping is mandatory or every combo scan
     drops its leg description on the floor."""
@@ -98,7 +100,7 @@ def test_scanner_data_element_wire_comboKey_maps_to_legsStr():
     assert args.legsStr == "leg-a/leg-b"
 
 
-def test_scanner_data_element_wire_marketName_lands_on_contractDetails():
+def test_scanner_data_element_wire_marketName_lands_on_contractDetails() -> None:
     """``marketName`` lives on ``ContractDetails``, not on ``Contract``.
     Routing it onto ``contractDetails.marketName`` is what makes the
     wrapper's ScanData carry the value."""
@@ -107,7 +109,7 @@ def test_scanner_data_element_wire_marketName_lands_on_contractDetails():
     assert args.contractDetails.marketName == "NASDAQ.NMS"
 
 
-def test_scanner_data_full_round_trip_with_one_element():
+def test_scanner_data_full_round_trip_with_one_element() -> None:
     proto = ScannerData_pb2.ScannerData(reqId=42)
     el = proto.scannerDataElement.add()
     el.rank = 3
@@ -135,7 +137,7 @@ def test_scanner_data_full_round_trip_with_one_element():
     assert only.contractDetails.contract.secType == "STK"
 
 
-def test_scanner_data_multiple_elements_decode_independently():
+def test_scanner_data_multiple_elements_decode_independently() -> None:
     proto = ScannerData_pb2.ScannerData(reqId=11)
     a = proto.scannerDataElement.add()
     a.rank = 0
@@ -157,16 +159,16 @@ def test_scanner_data_multiple_elements_decode_independently():
 # ---------------------------------------------------------------------------
 
 
-def test_scanner_parameters_empty_proto_returns_empty_string():
+def test_scanner_parameters_empty_proto_returns_empty_string() -> None:
     assert createScannerParametersXml(ScannerParameters_pb2.ScannerParameters()) == ""
 
 
-def test_scanner_parameters_xml_round_trip():
+def test_scanner_parameters_xml_round_trip() -> None:
     proto = ScannerParameters_pb2.ScannerParameters(xml="<ScanParameterResponse/>")
     assert createScannerParametersXml(proto) == "<ScanParameterResponse/>"
 
 
-def test_scanner_parameters_request_proto_serializes_empty():
+def test_scanner_parameters_request_proto_serializes_empty() -> None:
     assert createScannerParametersRequestProto().SerializeToString() == b""
 
 
@@ -175,7 +177,7 @@ def test_scanner_parameters_request_proto_serializes_empty():
 # ---------------------------------------------------------------------------
 
 
-def test_pnl_empty_proto_yields_none():
+def test_pnl_empty_proto_yields_none() -> None:
     """An unset field is ``None``, never a ``0.0`` that reads as a real zero."""
     args = createPnLArgs(PnL_pb2.PnL())
     assert args.reqId == 0
@@ -184,7 +186,7 @@ def test_pnl_empty_proto_yields_none():
     assert args.realizedPnL is None
 
 
-def test_pnl_real_zero_stays_zero():
+def test_pnl_real_zero_stays_zero() -> None:
     proto = PnL_pb2.PnL(reqId=42, dailyPnL=0.0, unrealizedPnL=0.0, realizedPnL=0.0)
     args = createPnLArgs(proto)
     assert args.dailyPnL == 0.0
@@ -192,7 +194,7 @@ def test_pnl_real_zero_stays_zero():
     assert args.realizedPnL == 0.0
 
 
-def test_pnl_full_round_trip():
+def test_pnl_full_round_trip() -> None:
     proto = PnL_pb2.PnL(reqId=42, dailyPnL=100.5, unrealizedPnL=-25.0, realizedPnL=15.0)
     args = createPnLArgs(proto)
     assert args.reqId == 42
@@ -201,7 +203,7 @@ def test_pnl_full_round_trip():
     assert args.realizedPnL == 15.0
 
 
-def test_pnl_negative_values_round_trip():
+def test_pnl_negative_values_round_trip() -> None:
     """Defensive — losses are negative; ensure no truthiness traps drop them."""
     proto = PnL_pb2.PnL(reqId=42, dailyPnL=-1.0, unrealizedPnL=-2.0, realizedPnL=-3.0)
     args = createPnLArgs(proto)
@@ -210,7 +212,7 @@ def test_pnl_negative_values_round_trip():
     assert args.realizedPnL == -3.0
 
 
-def test_pnl_request_proto_carries_every_field():
+def test_pnl_request_proto_carries_every_field() -> None:
     proto = createPnLRequestProto(7, "DU1", "MODEL_A")
     decoded = PnLRequest_pb2.PnLRequest()
     decoded.ParseFromString(proto.SerializeToString())
@@ -219,7 +221,7 @@ def test_pnl_request_proto_carries_every_field():
     assert decoded.modelCode == "MODEL_A"
 
 
-def test_cancel_pnl_carries_reqId():
+def test_cancel_pnl_carries_reqId() -> None:
     proto = createCancelPnLProto(7)
     decoded = CancelPnL_pb2.CancelPnL()
     decoded.ParseFromString(proto.SerializeToString())
@@ -231,7 +233,7 @@ def test_cancel_pnl_carries_reqId():
 # ---------------------------------------------------------------------------
 
 
-def test_pnl_single_empty_proto_yields_none():
+def test_pnl_single_empty_proto_yields_none() -> None:
     """v3.0: position is ``Decimal | None`` end-to-end — unset is ``None``,
     and so are the unset P&L and value fields."""
     args = createPnLSingleArgs(PnLSingle_pb2.PnLSingle())
@@ -243,7 +245,7 @@ def test_pnl_single_empty_proto_yields_none():
     assert args.value is None
 
 
-def test_pnl_single_real_zero_stays_zero():
+def test_pnl_single_real_zero_stays_zero() -> None:
     proto = PnLSingle_pb2.PnLSingle(
         reqId=42,
         position="100",
@@ -259,7 +261,7 @@ def test_pnl_single_real_zero_stays_zero():
     assert args.value == 0.0
 
 
-def test_pnl_single_garbage_position_string_lands_as_none():
+def test_pnl_single_garbage_position_string_lands_as_none() -> None:
     """Wire ``position`` is string; garbage input must NOT raise — it
     lands as ``None`` so user code can distinguish 'no data' from a
     real zero position."""
@@ -268,32 +270,32 @@ def test_pnl_single_garbage_position_string_lands_as_none():
     assert args.pos is None
 
 
-def test_pnl_single_empty_position_string_lands_as_none():
+def test_pnl_single_empty_position_string_lands_as_none() -> None:
     proto = PnLSingle_pb2.PnLSingle(reqId=42, position="")
     args = createPnLSingleArgs(proto)
     assert args.pos is None
 
 
-def test_pnl_single_nan_position_lands_as_none():
+def test_pnl_single_nan_position_lands_as_none() -> None:
     proto = PnLSingle_pb2.PnLSingle(reqId=42, position="nan")
     args = createPnLSingleArgs(proto)
     assert args.pos is None
 
 
-def test_pnl_single_fractional_position_preserved():
+def test_pnl_single_fractional_position_preserved() -> None:
     """A fractional position, as for crypto, stays an exact ``Decimal``."""
     proto = PnLSingle_pb2.PnLSingle(reqId=42, position="100.7")
     args = createPnLSingleArgs(proto)
     assert args.pos == Decimal("100.7")
 
 
-def test_pnl_single_negative_position_round_trips():
+def test_pnl_single_negative_position_round_trips() -> None:
     proto = PnLSingle_pb2.PnLSingle(reqId=42, position="-50")
     args = createPnLSingleArgs(proto)
     assert args.pos == Decimal(-50)
 
 
-def test_pnl_single_full_round_trip():
+def test_pnl_single_full_round_trip() -> None:
     proto = PnLSingle_pb2.PnLSingle(
         reqId=42,
         position="100",
@@ -311,7 +313,7 @@ def test_pnl_single_full_round_trip():
     assert args.value == 10000.0
 
 
-def test_pnl_single_request_proto_carries_every_field():
+def test_pnl_single_request_proto_carries_every_field() -> None:
     proto = createPnLSingleRequestProto(7, "DU1", "MODEL_A", 12345)
     decoded = PnLSingleRequest_pb2.PnLSingleRequest()
     decoded.ParseFromString(proto.SerializeToString())
@@ -321,7 +323,7 @@ def test_pnl_single_request_proto_carries_every_field():
     assert decoded.conId == 12345
 
 
-def test_cancel_pnl_single_carries_reqId():
+def test_cancel_pnl_single_carries_reqId() -> None:
     proto = createCancelPnLSingleProto(7)
     decoded = CancelPnLSingle_pb2.CancelPnLSingle()
     decoded.ParseFromString(proto.SerializeToString())
@@ -333,7 +335,7 @@ def test_cancel_pnl_single_carries_reqId():
 # ---------------------------------------------------------------------------
 
 
-def test_scanner_subscription_proto_default_subscription_round_trips():
+def test_scanner_subscription_proto_default_subscription_round_trips() -> None:
     """Default ScannerSubscription uses sentinel UNSET values; verify
     the proto carries them (as proto3 ints/floats they're not ``HasField``-
     tracked, but the round-trip value is preserved)."""
@@ -347,7 +349,7 @@ def test_scanner_subscription_proto_default_subscription_round_trips():
     assert decoded.excludeConvertible is False
 
 
-def test_scanner_subscription_proto_carries_every_string_field():
+def test_scanner_subscription_proto_carries_every_string_field() -> None:
     sub = ScannerSubscription(
         instrument="STK",
         locationCode="STK.US.MAJOR",
@@ -377,7 +379,7 @@ def test_scanner_subscription_proto_carries_every_string_field():
     assert decoded.stockTypeFilter == "ALL"
 
 
-def test_scanner_subscription_proto_carries_excludeConvertible_true():
+def test_scanner_subscription_proto_carries_excludeConvertible_true() -> None:
     """proto3 silently drops ``False`` bools as zero-value defaults; if
     we forgot to set the True case it would round-trip as False and
     every convertible-excluding scan would silently include them.
@@ -389,16 +391,16 @@ def test_scanner_subscription_proto_carries_excludeConvertible_true():
     assert decoded.excludeConvertible is True
 
 
-def test_scanner_subscription_proto_carries_numeric_filters():
+def test_scanner_subscription_proto_carries_numeric_filters() -> None:
     sub = ScannerSubscription(
         numberOfRows=20,
-        abovePrice=10.0,
-        belowPrice=200.0,
+        abovePrice=Decimal("10.0"),
+        belowPrice=Decimal("200.0"),
         aboveVolume=10000,
-        marketCapAbove=1_000_000.0,
-        marketCapBelow=1_000_000_000.0,
-        couponRateAbove=2.5,
-        couponRateBelow=10.0,
+        marketCapAbove=Decimal("1000000.0"),
+        marketCapBelow=Decimal("1000000000.0"),
+        couponRateAbove=Decimal("2.5"),
+        couponRateBelow=Decimal("10.0"),
         averageOptionVolumeAbove=100,
     )
     proto = createScannerSubscriptionProto(sub)
@@ -415,7 +417,7 @@ def test_scanner_subscription_proto_carries_numeric_filters():
     assert decoded.averageOptionVolumeAbove == 100
 
 
-def test_scanner_subscription_request_envelope_carries_reqId_and_nested_sub():
+def test_scanner_subscription_request_envelope_carries_reqId_and_nested_sub() -> None:
     sub = ScannerSubscription(
         instrument="STK", locationCode="STK.US", scanCode="TOP_PERC_GAIN"
     )
@@ -428,7 +430,7 @@ def test_scanner_subscription_request_envelope_carries_reqId_and_nested_sub():
     assert decoded.scannerSubscription.scanCode == "TOP_PERC_GAIN"
 
 
-def test_scanner_subscription_request_default_sub_strips_unset_sentinels():
+def test_scanner_subscription_request_default_sub_strips_unset_sentinels() -> None:
     """Critical safety: a default ``ScannerSubscription`` carries
     ``UNSET_INTEGER`` / ``UNSET_DOUBLE`` sentinels. These must NOT be
     written to the wire — the IBKR server would interpret e.g.
@@ -448,9 +450,9 @@ def test_scanner_subscription_request_default_sub_strips_unset_sentinels():
     assert not decoded.scannerSubscription.HasField("abovePrice")
 
 
-def test_scanner_subscription_request_real_filter_round_trips():
+def test_scanner_subscription_request_real_filter_round_trips() -> None:
     """User-supplied numeric filters DO write to the wire."""
-    sub = ScannerSubscription(abovePrice=10.5, aboveVolume=1000)
+    sub = ScannerSubscription(abovePrice=Decimal("10.5"), aboveVolume=1000)
     proto = createScannerSubscriptionRequestProto(1, sub)
     decoded = ScannerSubscriptionRequest_pb2.ScannerSubscriptionRequest()
     decoded.ParseFromString(proto.SerializeToString())
@@ -458,7 +460,7 @@ def test_scanner_subscription_request_real_filter_round_trips():
     assert decoded.scannerSubscription.aboveVolume == 1000
 
 
-def test_cancel_scanner_subscription_carries_reqId():
+def test_cancel_scanner_subscription_carries_reqId() -> None:
     proto = createCancelScannerSubscriptionProto(7)
     decoded = CancelScannerSubscription_pb2.CancelScannerSubscription()
     decoded.ParseFromString(proto.SerializeToString())
@@ -474,7 +476,9 @@ def test_cancel_scanner_subscription_carries_reqId():
     "factory",
     [createScannerParametersRequestProto],
 )
-def test_empty_body_request_envelopes_serialize_to_empty_bytes(factory):
+def test_empty_body_request_envelopes_serialize_to_empty_bytes(
+    factory: Callable[[], Message],
+) -> None:
     """The framing layer wraps the serialized bytes in the +200 envelope.
     Empty body must be truly empty so the wire is just the 4-byte
     msgId with no trailing payload."""

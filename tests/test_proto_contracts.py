@@ -58,7 +58,7 @@ from ib_async.util import UNSET_DOUBLE
 # ---------------------------------------------------------------------------
 
 
-def test_create_delta_neutral_contract_handles_completely_empty_proto():
+def test_create_delta_neutral_contract_handles_completely_empty_proto() -> None:
     proto = DeltaNeutralContract_pb2.DeltaNeutralContract()
     dnc = createDeltaNeutralContract(proto)
     # Domain-default values, never an exception.
@@ -67,7 +67,7 @@ def test_create_delta_neutral_contract_handles_completely_empty_proto():
     assert dnc.price == 0.0
 
 
-def test_create_delta_neutral_contract_handles_partial_proto():
+def test_create_delta_neutral_contract_handles_partial_proto() -> None:
     # Only ``conId`` set — the contributor's code raised UnboundLocalError
     # on this exact shape.
     proto = DeltaNeutralContract_pb2.DeltaNeutralContract()
@@ -83,7 +83,7 @@ def test_create_delta_neutral_contract_handles_partial_proto():
 # ---------------------------------------------------------------------------
 
 
-def test_combo_leg_proto_reads_from_source_not_target():
+def test_combo_leg_proto_reads_from_source_not_target() -> None:
     # The contributor's PR had ``if comboLegProto.exchange is not None:``
     # which is always true for proto3 string defaults, then
     # ``comboLegProto.exchange = comboLeg.exchange`` — the conditional
@@ -111,7 +111,7 @@ def test_combo_leg_proto_reads_from_source_not_target():
     assert proto.openClose == 0
 
 
-def test_combo_leg_proto_emits_default_exempt_code_value():
+def test_combo_leg_proto_emits_default_exempt_code_value() -> None:
     # ``exemptCode`` default is ``-1`` — a real wire value ("not
     # exempt") that is emitted (only ``UNSET_INTEGER`` suppresses).
     # Skipping the write would let the server's proto3-default fill
@@ -122,14 +122,14 @@ def test_combo_leg_proto_emits_default_exempt_code_value():
     assert proto.exemptCode == -1
 
 
-def test_combo_leg_proto_emits_explicit_exempt_code_value():
+def test_combo_leg_proto_emits_explicit_exempt_code_value() -> None:
     leg = ComboLeg(exemptCode=0)
     proto = createComboLegProto(leg)
     assert proto.HasField("exemptCode")
     assert proto.exemptCode == 0
 
 
-def test_combo_leg_decode_handles_empty_proto():
+def test_combo_leg_decode_handles_empty_proto() -> None:
     proto = ComboLeg_pb2.ComboLeg()
     leg = createComboLeg(proto)
     assert leg.conId == 0
@@ -137,7 +137,7 @@ def test_combo_leg_decode_handles_empty_proto():
     assert leg.exemptCode == -1  # domain default preserved
 
 
-def test_combo_leg_round_trip_preserves_fields():
+def test_combo_leg_round_trip_preserves_fields() -> None:
     original = ComboLeg(
         conId=99,
         ratio=3,
@@ -158,7 +158,7 @@ def test_combo_leg_round_trip_preserves_fields():
 # ---------------------------------------------------------------------------
 
 
-def test_create_contract_handles_completely_empty_proto():
+def test_create_contract_handles_completely_empty_proto() -> None:
     proto = Contract_pb2.Contract()
     contract = createContract(proto)
     assert contract.conId == 0
@@ -168,7 +168,7 @@ def test_create_contract_handles_completely_empty_proto():
     assert contract.deltaNeutralContract is None
 
 
-def test_create_contract_proto_field_name_mapping_primary_exchange():
+def test_create_contract_proto_field_name_mapping_primary_exchange() -> None:
     # Wire field is "primaryExch"; domain field is "primaryExchange".
     # Both directions must respect the rename or routing breaks.
     contract = Stock("AAPL", "SMART", "USD")
@@ -179,7 +179,7 @@ def test_create_contract_proto_field_name_mapping_primary_exchange():
     assert decoded.primaryExchange == "NASDAQ"
 
 
-def test_create_contract_multiplier_round_trip_whole_number():
+def test_create_contract_multiplier_round_trip_whole_number() -> None:
     # multiplier is wire-double, domain-string. "100" round-trips as
     # "100" not "100.0".
     contract = Contract(symbol="ES", secType="FUT", multiplier="100")
@@ -189,7 +189,7 @@ def test_create_contract_multiplier_round_trip_whole_number():
     assert decoded.multiplier == "100"
 
 
-def test_create_contract_multiplier_round_trip_fraction():
+def test_create_contract_multiplier_round_trip_fraction() -> None:
     contract = Contract(symbol="X", secType="OPT", multiplier="50.5")
     proto = createContractProto(contract)
     assert proto.multiplier == 50.5
@@ -197,7 +197,7 @@ def test_create_contract_multiplier_round_trip_fraction():
     assert decoded.multiplier == "50.5"
 
 
-def test_create_contract_with_combo_legs_round_trip():
+def test_create_contract_with_combo_legs_round_trip() -> None:
     contract = Contract(
         symbol="SPX",
         secType="BAG",
@@ -215,7 +215,7 @@ def test_create_contract_with_combo_legs_round_trip():
     assert decoded.comboLegs[1].action == "SELL"
 
 
-def test_create_contract_with_delta_neutral_round_trip():
+def test_create_contract_with_delta_neutral_round_trip() -> None:
     contract = Stock("AAPL", "SMART", "USD")
     contract.deltaNeutralContract = DeltaNeutralContract(
         conId=42, delta=0.5, price=100.0
@@ -234,7 +234,7 @@ def test_create_contract_with_delta_neutral_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_create_contract_details_handles_completely_empty_proto():
+def test_create_contract_details_handles_completely_empty_proto() -> None:
     proto = ContractDetails_pb2.ContractDetails()
     contract = Contract()
     details = createContractDetails(proto, contract)
@@ -252,14 +252,14 @@ def test_create_contract_details_handles_completely_empty_proto():
     assert details.coupon is None
 
 
-def test_create_contract_details_min_tick_string_to_decimal():
+def test_create_contract_details_min_tick_string_to_decimal() -> None:
     proto = ContractDetails_pb2.ContractDetails()
     proto.minTick = "0.01"
     details = createContractDetails(proto, Contract())
     assert details.minTick == Decimal("0.01")
 
 
-def test_create_contract_details_min_tick_unparseable_stays_none():
+def test_create_contract_details_min_tick_unparseable_stays_none() -> None:
     # If TWS ever sends garbage in a Decimal field, the converter must
     # not crash — the field stays ``None``.
     proto = ContractDetails_pb2.ContractDetails()
@@ -268,7 +268,7 @@ def test_create_contract_details_min_tick_unparseable_stays_none():
     assert details.minTick is None
 
 
-def test_create_contract_details_ev_multiplier_preserves_fractional_value():
+def test_create_contract_details_ev_multiplier_preserves_fractional_value() -> None:
     # Wire is double, domain is now ``Decimal | None``: 1.5 round-trips
     # as Decimal('1.5') without truncation. The 2.x path coerced to int
     # and lost the fraction; 3.0 keeps it.
@@ -278,7 +278,7 @@ def test_create_contract_details_ev_multiplier_preserves_fractional_value():
     assert details.evMultiplier == Decimal("1.5")
 
 
-def test_create_contract_details_putable_field_name_mismatch():
+def test_create_contract_details_putable_field_name_mismatch() -> None:
     # Wire spells it "puttable"; domain spells it "putable" (one t).
     proto = ContractDetails_pb2.ContractDetails()
     proto.puttable = True
@@ -286,7 +286,7 @@ def test_create_contract_details_putable_field_name_mismatch():
     assert details.putable is True
 
 
-def test_create_contract_details_size_fields_string_to_decimal():
+def test_create_contract_details_size_fields_string_to_decimal() -> None:
     proto = ContractDetails_pb2.ContractDetails()
     proto.minSize = "1"
     proto.sizeIncrement = "0.5"
@@ -297,7 +297,7 @@ def test_create_contract_details_size_fields_string_to_decimal():
     assert details.suggestedSizeIncrement == Decimal(1)
 
 
-def test_create_contract_details_size_field_unparseable_stays_none():
+def test_create_contract_details_size_field_unparseable_stays_none() -> None:
     proto = ContractDetails_pb2.ContractDetails()
     proto.minSize = ""
     proto.sizeIncrement = "garbage"
@@ -306,7 +306,7 @@ def test_create_contract_details_size_field_unparseable_stays_none():
     assert details.sizeIncrement is None
 
 
-def test_create_contract_details_decimal_field_works_with_truthy_check():
+def test_create_contract_details_decimal_field_works_with_truthy_check() -> None:
     # Live-code regression guard: ``if details.minTick:`` must behave
     # the same as ``if details.minTick is not None and details.minTick``.
     # ``Decimal('NaN')`` would silently break this; ``None`` doesn't.
@@ -318,7 +318,7 @@ def test_create_contract_details_decimal_field_works_with_truthy_check():
     assert decoded.minTick
 
 
-def test_create_contract_details_reads_the_real_expiration_date():
+def test_create_contract_details_reads_the_real_expiration_date() -> None:
     proto = ContractDetails_pb2.ContractDetails(realExpirationDate="20261218")
     details = createContractDetails(proto, Contract())
     assert details.realExpirationDate == "20261218"
@@ -326,7 +326,7 @@ def test_create_contract_details_reads_the_real_expiration_date():
     assert empty.realExpirationDate == ""
 
 
-def test_create_contract_details_bond_fields_unified_with_regular():
+def test_create_contract_details_bond_fields_unified_with_regular() -> None:
     # The proto carries bond-specific fields on ContractDetails.
     # ``coupon`` is Decimal end-to-end.
     proto = ContractDetails_pb2.ContractDetails()
@@ -348,7 +348,7 @@ def test_create_contract_details_bond_fields_unified_with_regular():
     assert details.notes == "Senior secured"
 
 
-def test_create_contract_details_from_contract_data_decodes_both_halves():
+def test_create_contract_details_from_contract_data_decodes_both_halves() -> None:
     proto = ContractData_pb2.ContractData()
     proto.contract.symbol = "AAPL"
     proto.contract.secType = "STK"
@@ -359,7 +359,7 @@ def test_create_contract_details_from_contract_data_decodes_both_halves():
     assert details.marketName == "NMS"
 
 
-def test_create_contract_details_populates_fund_family_fields():
+def test_create_contract_details_populates_fund_family_fields() -> None:
     # Fund-family wire fields populate the matching domain fields. The
     # one rename is wire ``fundMinimumSubsequentPurchase`` ->
     # domain ``fundSubsequentMinimumPurchase``.
@@ -415,7 +415,7 @@ def test_create_contract_details_populates_fund_family_fields():
     assert details.lastSizePrecision == Decimal("0.001")
 
 
-def test_create_contract_details_populates_sec_id_and_ineligibility_lists():
+def test_create_contract_details_populates_sec_id_and_ineligibility_lists() -> None:
     # Wire ``secIdList`` is a string-keyed map; the domain field is a
     # list of ``TagValue``. Two entries -> two TagValues.
     # ``ineligibilityReasonList`` is a repeated message of (id, description).
@@ -436,7 +436,7 @@ def test_create_contract_details_populates_sec_id_and_ineligibility_lists():
     assert details.ineligibilityReasonList[0].description == "Not eligible for trading"
 
 
-def test_create_contract_details_from_contract_data_handles_missing_inner():
+def test_create_contract_details_from_contract_data_handles_missing_inner() -> None:
     # If the wrapper has only the inner contract but no details payload,
     # we still produce a valid (empty-default) ContractDetails.
     proto = ContractData_pb2.ContractData()
@@ -453,7 +453,7 @@ def test_create_contract_details_from_contract_data_handles_missing_inner():
 # ---------------------------------------------------------------------------
 
 
-def test_create_contract_description_round_trip():
+def test_create_contract_description_round_trip() -> None:
     proto = ContractDescription_pb2.ContractDescription()
     proto.contract.symbol = "AAPL"
     proto.contract.secType = "STK"
@@ -464,7 +464,7 @@ def test_create_contract_description_round_trip():
     assert desc.derivativeSecTypes == ["OPT", "WAR"]
 
 
-def test_create_contract_description_handles_missing_inner_contract():
+def test_create_contract_description_handles_missing_inner_contract() -> None:
     proto = ContractDescription_pb2.ContractDescription()
     proto.derivativeSecTypes.append("STK")
     desc = createContractDescription(proto)
@@ -485,7 +485,7 @@ def test_create_contract_description_handles_missing_inner_contract():
 # ---------------------------------------------------------------------------
 
 
-def test_create_contract_proto_omits_strike_when_unset_for_chain_sweep():
+def test_create_contract_proto_omits_strike_when_unset_for_chain_sweep() -> None:
     # The futures-option chain request: symbol + month + exchange, no strike.
     contract = Contract(
         secType="FOP",
@@ -498,13 +498,13 @@ def test_create_contract_proto_omits_strike_when_unset_for_chain_sweep():
     assert not proto.HasField("strike")
 
 
-def test_create_contract_proto_omits_strike_at_ibkr_unset_sentinel():
+def test_create_contract_proto_omits_strike_at_ibkr_unset_sentinel() -> None:
     contract = Contract(secType="STK", symbol="AAPL", strike=UNSET_DOUBLE)
     proto = createContractProto(contract)
     assert not proto.HasField("strike")
 
 
-def test_create_contract_proto_emits_real_strike():
+def test_create_contract_proto_emits_real_strike() -> None:
     contract = Contract(
         secType="OPT",
         symbol="AAPL",
@@ -517,7 +517,7 @@ def test_create_contract_proto_emits_real_strike():
     assert proto.strike == 305.0
 
 
-def test_create_contract_proto_still_emits_zero_conid():
+def test_create_contract_proto_still_emits_zero_conid() -> None:
     # conId is written unless it is the UNSET sentinel, so 0 is emitted:
     # the server reads an absent slot as UNSET_INTEGER and rejects the
     # request.
@@ -527,7 +527,7 @@ def test_create_contract_proto_still_emits_zero_conid():
     assert proto.conId == 0
 
 
-def test_create_contract_proto_never_sends_last_trade_date():
+def test_create_contract_proto_never_sends_last_trade_date() -> None:
     # Reusing a qualified contract to sweep a different month must not echo
     # the qualified expiry back and contradict the requested month.
     contract = Contract(
@@ -542,7 +542,7 @@ def test_create_contract_proto_never_sends_last_trade_date():
     assert proto.lastTradeDateOrContractMonth == "202608"
 
 
-def test_contract_data_request_proto_for_chain_sweep_has_no_strike():
+def test_contract_data_request_proto_for_chain_sweep_has_no_strike() -> None:
     request = createContractDataRequestProto(
         42,
         Contract(
@@ -558,7 +558,7 @@ def test_contract_data_request_proto_for_chain_sweep_has_no_strike():
     assert request.contract.secType == "FOP"
 
 
-def test_ineligibility_reason_is_an_immutable_hashable_record():
+def test_ineligibility_reason_is_an_immutable_hashable_record() -> None:
     reason = IneligibilityReason(id="R1", description="Restricted")
     with pytest.raises(dataclasses.FrozenInstanceError):
         reason.description = "changed"  # type: ignore[misc]

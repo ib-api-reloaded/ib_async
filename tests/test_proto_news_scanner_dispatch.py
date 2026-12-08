@@ -67,7 +67,7 @@ from tests._helpers import _captureSend, _decodeProtoFrame, _ibAtVersion
 # ===========================================================================
 
 
-def test_news_bulletin_proto_lands_in_msgId_dict():
+def test_news_bulletin_proto_lands_in_msgId_dict() -> None:
     ib = ibi.IB()
     proto = NewsBulletin_pb2.NewsBulletin(
         newsMsgId=42,
@@ -81,7 +81,7 @@ def test_news_bulletin_proto_lands_in_msgId_dict():
     assert bulletin.origExchange == "NYSE"
 
 
-def test_news_providers_proto_settles_singleton():
+def test_news_providers_proto_settles_singleton() -> None:
     ib = ibi.IB()
     req = ib.wrapper.requests.newsProviders.open(SingletonKey("newsProviders"))
     proto = NewsProviders_pb2.NewsProviders()
@@ -94,18 +94,19 @@ def test_news_providers_proto_settles_singleton():
     assert providers[0].name == "Briefing.com"
 
 
-def test_news_article_proto_settles_reqId():
+def test_news_article_proto_settles_reqId() -> None:
     ib = ibi.IB()
     req = ib.wrapper.requests.newsArticle.open(ReqIdKey(7))
     proto = NewsArticle_pb2.NewsArticle(reqId=7, articleType=1, articleText="<html/>")
     ib.client.decoder.processProtoBuf(83, proto.SerializeToString())
     assert req.future.done()
     article = req.future.result()
+    assert article is not None
     assert article.articleType == 1
     assert article.articleText == "<html/>"
 
 
-def test_historical_news_proto_appends_to_reqId_list():
+def test_historical_news_proto_appends_to_reqId_list() -> None:
     ib = ibi.IB()
     req = ib.wrapper.requests.historicalNews.open(ReqIdKey(7), container=[])
     proto = HistoricalNews_pb2.HistoricalNews(
@@ -124,7 +125,7 @@ def test_historical_news_proto_appends_to_reqId_list():
     assert items[0].providerCode == "BRFG"
 
 
-def test_tick_news_proto_appends_to_news_ticks():
+def test_tick_news_proto_appends_to_news_ticks() -> None:
     ib = ibi.IB()
     proto = TickNews_pb2.TickNews(
         reqId=7,
@@ -141,7 +142,7 @@ def test_tick_news_proto_appends_to_news_ticks():
     assert tick.headline == "Headline"
 
 
-def test_wsh_meta_data_proto_settles_reqId():
+def test_wsh_meta_data_proto_settles_reqId() -> None:
     ib = ibi.IB()
     req = ib.wrapper.requests.wshData.open(ReqIdKey(7))
     proto = WshMetaData_pb2.WshMetaData(reqId=7, dataJson='{"foo": "bar"}')
@@ -150,7 +151,7 @@ def test_wsh_meta_data_proto_settles_reqId():
     assert req.future.result() == '{"foo": "bar"}'
 
 
-def test_wsh_event_data_proto_settles_reqId():
+def test_wsh_event_data_proto_settles_reqId() -> None:
     ib = ibi.IB()
     req = ib.wrapper.requests.wshData.open(ReqIdKey(7))
     proto = WshEventData_pb2.WshEventData(reqId=7, dataJson='[{"event": "x"}]')
@@ -158,7 +159,7 @@ def test_wsh_event_data_proto_settles_reqId():
     assert req.future.done()
 
 
-def test_scanner_parameters_proto_settles_singleton():
+def test_scanner_parameters_proto_settles_singleton() -> None:
     ib = ibi.IB()
     req = ib.wrapper.requests.scannerParams.open(SingletonKey("scannerParams"))
     proto = ScannerParameters_pb2.ScannerParameters(xml="<xml/>")
@@ -167,7 +168,7 @@ def test_scanner_parameters_proto_settles_singleton():
     assert req.future.result() == "<xml/>"
 
 
-def test_scanner_data_proto_dispatches_per_element_then_calls_end():
+def test_scanner_data_proto_dispatches_per_element_then_calls_end() -> None:
     ib = ibi.IB()
     dataList = ScanDataList()
     req = ib.wrapper.requests.scannerData.open(
@@ -185,18 +186,20 @@ def test_scanner_data_proto_dispatches_per_element_then_calls_end():
     assert req.future.done()
     items = req.future.result()
     assert len(items) == 2
+    assert items[0].contractDetails.contract is not None
     assert items[0].contractDetails.contract.symbol == "AAPL"
+    assert items[1].contractDetails.contract is not None
     assert items[1].contractDetails.contract.symbol == "MSFT"
 
 
-def test_pnl_proto_does_not_raise_without_subscription():
+def test_pnl_proto_does_not_raise_without_subscription() -> None:
     """Wrapper.pnl is a no-op when no PnLSub is registered for reqId."""
     ib = ibi.IB()
     proto = PnL_pb2.PnL(reqId=7, dailyPnL=100.0, unrealizedPnL=50.0, realizedPnL=25.0)
     ib.client.decoder.processProtoBuf(94, proto.SerializeToString())
 
 
-def test_pnl_single_fractional_position_reaches_the_subscription():
+def test_pnl_single_fractional_position_reaches_the_subscription() -> None:
     """A fractional position, as for crypto, reaches the user's
     ``PnLSingle`` as an exact ``Decimal``."""
     ib = ibi.IB()
@@ -223,7 +226,7 @@ def test_pnl_single_fractional_position_reaches_the_subscription():
     assert pnlSingle.dailyPnL == 10.0
 
 
-def test_pnl_unset_fields_reach_the_subscription_as_none():
+def test_pnl_unset_fields_reach_the_subscription_as_none() -> None:
     """IBKR leaves a P&L field unset when it has no value for it (TWS
     shows an empty cell). It must reach the user's ``PnL`` as ``None``,
     the dataclass default, not as a ``0.0`` that reads as no change."""
@@ -239,7 +242,7 @@ def test_pnl_unset_fields_reach_the_subscription_as_none():
     assert pnl.realizedPnL is None
 
 
-def test_pnl_single_unset_fields_reach_the_subscription_as_none():
+def test_pnl_single_unset_fields_reach_the_subscription_as_none() -> None:
     """Same for ``PnLSingle``, e.g. a position whose daily P&L IBKR
     cannot compute at the moment. A real zero stays zero."""
     ib = ibi.IB()
@@ -269,7 +272,7 @@ def test_pnl_single_unset_fields_reach_the_subscription_as_none():
 # ===========================================================================
 
 
-def test_req_news_bulletins_uses_protobuf_at_gate():
+def test_req_news_bulletins_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(209)
     sent = _captureSend(ib)
     ib.client.reqNewsBulletins(True)
@@ -280,7 +283,7 @@ def test_req_news_bulletins_uses_protobuf_at_gate():
     assert proto.allMessages is True
 
 
-def test_cancel_news_bulletins_uses_protobuf_at_gate():
+def test_cancel_news_bulletins_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(209)
     sent = _captureSend(ib)
     ib.client.cancelNewsBulletins()
@@ -290,7 +293,7 @@ def test_cancel_news_bulletins_uses_protobuf_at_gate():
     proto.ParseFromString(body)
 
 
-def test_req_news_providers_uses_protobuf_at_gate():
+def test_req_news_providers_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(209)
     sent = _captureSend(ib)
     ib.client.reqNewsProviders()
@@ -299,7 +302,7 @@ def test_req_news_providers_uses_protobuf_at_gate():
     assert body == b""
 
 
-def test_req_news_article_uses_protobuf_at_gate():
+def test_req_news_article_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(209)
     sent = _captureSend(ib)
     ib.client.reqNewsArticle(7, "BRFG", "ABC123", [])
@@ -312,7 +315,7 @@ def test_req_news_article_uses_protobuf_at_gate():
     assert proto.articleId == "ABC123"
 
 
-def test_req_historical_news_uses_protobuf_at_gate():
+def test_req_historical_news_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(209)
     sent = _captureSend(ib)
     ib.client.reqHistoricalNews(
@@ -327,7 +330,7 @@ def test_req_historical_news_uses_protobuf_at_gate():
     assert proto.totalResults == 100
 
 
-def test_req_wsh_meta_data_uses_protobuf_at_gate():
+def test_req_wsh_meta_data_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(209)
     sent = _captureSend(ib)
     ib.client.reqWshMetaData(7)
@@ -338,7 +341,7 @@ def test_req_wsh_meta_data_uses_protobuf_at_gate():
     assert proto.reqId == 7
 
 
-def test_cancel_wsh_meta_data_uses_protobuf_at_gate():
+def test_cancel_wsh_meta_data_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(209)
     sent = _captureSend(ib)
     ib.client.cancelWshMetaData(7)
@@ -349,7 +352,7 @@ def test_cancel_wsh_meta_data_uses_protobuf_at_gate():
     assert proto.reqId == 7
 
 
-def test_req_wsh_event_data_carries_all_filter_fields():
+def test_req_wsh_event_data_carries_all_filter_fields() -> None:
     ib = _ibAtVersion(209)
     sent = _captureSend(ib)
     data = ibi.WshEventData(
@@ -374,7 +377,7 @@ def test_req_wsh_event_data_carries_all_filter_fields():
     assert proto.totalLimit == 100
 
 
-def test_cancel_wsh_event_data_uses_protobuf_at_gate():
+def test_cancel_wsh_event_data_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(209)
     sent = _captureSend(ib)
     ib.client.cancelWshEventData(7)
@@ -382,7 +385,7 @@ def test_cancel_wsh_event_data_uses_protobuf_at_gate():
     assert canonical == CANCEL_WSH_EVENT_DATA
 
 
-def test_req_scanner_subscription_carries_every_field():
+def test_req_scanner_subscription_carries_every_field() -> None:
     ib = _ibAtVersion(210)
     sent = _captureSend(ib)
     sub = ibi.ScannerSubscription(
@@ -402,7 +405,7 @@ def test_req_scanner_subscription_carries_every_field():
     assert proto.scannerSubscription.excludeConvertible is True
 
 
-def test_cancel_scanner_subscription_uses_protobuf_at_gate():
+def test_cancel_scanner_subscription_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(210)
     sent = _captureSend(ib)
     ib.client.cancelScannerSubscription(7)
@@ -413,7 +416,7 @@ def test_cancel_scanner_subscription_uses_protobuf_at_gate():
     assert proto.reqId == 7
 
 
-def test_req_scanner_parameters_uses_protobuf_at_gate():
+def test_req_scanner_parameters_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(210)
     sent = _captureSend(ib)
     ib.client.reqScannerParameters()
@@ -422,7 +425,7 @@ def test_req_scanner_parameters_uses_protobuf_at_gate():
     assert body == b""
 
 
-def test_req_pnl_uses_protobuf_at_gate():
+def test_req_pnl_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(210)
     sent = _captureSend(ib)
     ib.client.reqPnL(7, "DU1", "MODEL_A")
@@ -435,7 +438,7 @@ def test_req_pnl_uses_protobuf_at_gate():
     assert proto.modelCode == "MODEL_A"
 
 
-def test_cancel_pnl_uses_protobuf_at_gate():
+def test_cancel_pnl_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(210)
     sent = _captureSend(ib)
     ib.client.cancelPnL(7)
@@ -446,7 +449,7 @@ def test_cancel_pnl_uses_protobuf_at_gate():
     assert proto.reqId == 7
 
 
-def test_req_pnl_single_uses_protobuf_at_gate():
+def test_req_pnl_single_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(210)
     sent = _captureSend(ib)
     ib.client.reqPnLSingle(7, "DU1", "MODEL_A", 12345)
@@ -458,7 +461,7 @@ def test_req_pnl_single_uses_protobuf_at_gate():
     assert proto.conId == 12345
 
 
-def test_cancel_pnl_single_uses_protobuf_at_gate():
+def test_cancel_pnl_single_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(210)
     sent = _captureSend(ib)
     ib.client.cancelPnLSingle(7)

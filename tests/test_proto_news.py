@@ -19,7 +19,10 @@ Coverage strategy:
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
+from google.protobuf.message import Message
 
 from ib_async._pb import (
     CancelNewsBulletins_pb2,
@@ -70,7 +73,7 @@ from ib_async.objects import WshEventData
 # ---------------------------------------------------------------------------
 
 
-def test_news_bulletin_empty_proto_returns_safe_defaults():
+def test_news_bulletin_empty_proto_returns_safe_defaults() -> None:
     args = createUpdateNewsBulletinArgs(NewsBulletin_pb2.NewsBulletin())
     assert args.msgId == 0
     assert args.msgType == 0
@@ -78,7 +81,7 @@ def test_news_bulletin_empty_proto_returns_safe_defaults():
     assert args.origExchange == ""
 
 
-def test_news_bulletin_partial_proto_only_fills_set_fields():
+def test_news_bulletin_partial_proto_only_fills_set_fields() -> None:
     proto = NewsBulletin_pb2.NewsBulletin()
     proto.newsMsgId = 7
     proto.newsMessage = "Market closing early"
@@ -90,7 +93,7 @@ def test_news_bulletin_partial_proto_only_fills_set_fields():
     assert args.origExchange == ""
 
 
-def test_news_bulletin_wire_field_names_map_to_domain():
+def test_news_bulletin_wire_field_names_map_to_domain() -> None:
     """Wire ``newsMsgId``/``newsMsgType``/``newsMessage``/``originatingExch``
     must map to the wrapper's ``msgId``/``msgType``/``message``/``origExchange``."""
     proto = NewsBulletin_pb2.NewsBulletin(
@@ -106,7 +109,7 @@ def test_news_bulletin_wire_field_names_map_to_domain():
     assert args.origExchange == "NYSE"
 
 
-def test_news_bulletin_domain_helper_round_trip():
+def test_news_bulletin_domain_helper_round_trip() -> None:
     proto = NewsBulletin_pb2.NewsBulletin(
         newsMsgId=42, newsMsgType=1, newsMessage="halt", originatingExch="NYSE"
     )
@@ -122,7 +125,7 @@ def test_news_bulletin_domain_helper_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_news_bulletins_request_proto_round_trip_with_true_flag():
+def test_news_bulletins_request_proto_round_trip_with_true_flag() -> None:
     """proto3 default for unset bool is False — caller passing True
     must round-trip through SerializeToString or every subscription
     silently degrades to live-only."""
@@ -132,19 +135,19 @@ def test_news_bulletins_request_proto_round_trip_with_true_flag():
     assert decoded.allMessages is True
 
 
-def test_news_bulletins_request_proto_round_trip_with_false_flag():
+def test_news_bulletins_request_proto_round_trip_with_false_flag() -> None:
     proto = createNewsBulletinsRequestProto(False)
     decoded = NewsBulletinsRequest_pb2.NewsBulletinsRequest()
     decoded.ParseFromString(proto.SerializeToString())
     assert decoded.allMessages is False
 
 
-def test_cancel_news_bulletins_proto_serializes_empty():
+def test_cancel_news_bulletins_proto_serializes_empty() -> None:
     proto = createCancelNewsBulletinsProto()
     assert proto.SerializeToString() == b""
 
 
-def test_cancel_news_bulletins_round_trip():
+def test_cancel_news_bulletins_round_trip() -> None:
     proto = createCancelNewsBulletinsProto()
     decoded = CancelNewsBulletins_pb2.CancelNewsBulletins()
     decoded.ParseFromString(proto.SerializeToString())
@@ -157,13 +160,13 @@ def test_cancel_news_bulletins_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_news_provider_empty_proto_returns_empty_strings():
+def test_news_provider_empty_proto_returns_empty_strings() -> None:
     p = createNewsProvider(NewsProvider_pb2.NewsProvider())
     assert p.code == ""
     assert p.name == ""
 
 
-def test_news_provider_wire_fields_map_to_domain_code_name():
+def test_news_provider_wire_fields_map_to_domain_code_name() -> None:
     """Wire ``providerCode``/``providerName`` map to domain ``code``/``name``."""
     proto = NewsProvider_pb2.NewsProvider(providerCode="BRFG", providerName="Briefing")
     p = createNewsProvider(proto)
@@ -171,11 +174,11 @@ def test_news_provider_wire_fields_map_to_domain_code_name():
     assert p.name == "Briefing"
 
 
-def test_news_providers_empty_repeated_returns_empty_list():
+def test_news_providers_empty_repeated_returns_empty_list() -> None:
     assert createNewsProviders(NewsProviders_pb2.NewsProviders()) == []
 
 
-def test_news_providers_two_element_repeated_round_trip():
+def test_news_providers_two_element_repeated_round_trip() -> None:
     proto = NewsProviders_pb2.NewsProviders()
     a = proto.newsProviders.add()
     a.providerCode, a.providerName = "BRFG", "Briefing"
@@ -189,7 +192,7 @@ def test_news_providers_two_element_repeated_round_trip():
     assert providers[1].name == "Dow Jones"
 
 
-def test_news_providers_request_proto_serializes_empty():
+def test_news_providers_request_proto_serializes_empty() -> None:
     assert createNewsProvidersRequestProto().SerializeToString() == b""
 
 
@@ -198,14 +201,14 @@ def test_news_providers_request_proto_serializes_empty():
 # ---------------------------------------------------------------------------
 
 
-def test_news_article_empty_proto_returns_safe_defaults():
+def test_news_article_empty_proto_returns_safe_defaults() -> None:
     args = createNewsArticleArgs(NewsArticle_pb2.NewsArticle())
     assert args.reqId == 0
     assert args.articleType == 0
     assert args.articleText == ""
 
 
-def test_news_article_full_round_trip():
+def test_news_article_full_round_trip() -> None:
     proto = NewsArticle_pb2.NewsArticle(
         reqId=7, articleType=1, articleText="<html>...</html>"
     )
@@ -215,7 +218,7 @@ def test_news_article_full_round_trip():
     assert args.articleText == "<html>...</html>"
 
 
-def test_news_article_domain_helper_returns_two_field_dataclass():
+def test_news_article_domain_helper_returns_two_field_dataclass() -> None:
     """Domain ``NewsArticle`` carries only ``articleType`` and
     ``articleText`` — ``reqId`` is the request key, not part of the
     article body."""
@@ -225,7 +228,7 @@ def test_news_article_domain_helper_returns_two_field_dataclass():
     assert article.articleText == "hi"
 
 
-def test_news_article_request_proto_carries_every_field():
+def test_news_article_request_proto_carries_every_field() -> None:
     proto = createNewsArticleRequestProto(7, "BRFG", "BRFG$abc123")
     decoded = NewsArticleRequest_pb2.NewsArticleRequest()
     decoded.ParseFromString(proto.SerializeToString())
@@ -239,7 +242,7 @@ def test_news_article_request_proto_carries_every_field():
 # ---------------------------------------------------------------------------
 
 
-def test_historical_news_empty_proto_returns_safe_defaults():
+def test_historical_news_empty_proto_returns_safe_defaults() -> None:
     args = createHistoricalNewsArgs(HistoricalNews_pb2.HistoricalNews())
     assert args.reqId == 0
     assert args.time == ""
@@ -248,7 +251,7 @@ def test_historical_news_empty_proto_returns_safe_defaults():
     assert args.headline == ""
 
 
-def test_historical_news_passes_time_through_as_raw_string():
+def test_historical_news_passes_time_through_as_raw_string() -> None:
     """The wrapper parses ``time`` itself with ``parseIBDatetime``; the
     converter must NOT pre-parse — that would double-parse and break."""
     proto = HistoricalNews_pb2.HistoricalNews(
@@ -266,7 +269,7 @@ def test_historical_news_passes_time_through_as_raw_string():
     assert args.headline == "Earnings beat"
 
 
-def test_historical_news_garbage_time_string_passes_through_unmodified():
+def test_historical_news_garbage_time_string_passes_through_unmodified() -> None:
     """Garbage input is the wrapper's problem to handle — converter must
     not crash, just pass the string along."""
     proto = HistoricalNews_pb2.HistoricalNews(reqId=1, time="not-a-date")
@@ -274,13 +277,13 @@ def test_historical_news_garbage_time_string_passes_through_unmodified():
     assert args.time == "not-a-date"
 
 
-def test_historical_news_end_empty_proto():
+def test_historical_news_end_empty_proto() -> None:
     args = createHistoricalNewsEndArgs(HistoricalNewsEnd_pb2.HistoricalNewsEnd())
     assert args.reqId == 0
     assert args.hasMore is False
 
 
-def test_historical_news_end_has_more_true_round_trip():
+def test_historical_news_end_has_more_true_round_trip() -> None:
     """proto3 default for ``hasMore`` is False; True round-trip is the
     regression hazard."""
     proto = HistoricalNewsEnd_pb2.HistoricalNewsEnd(reqId=7, hasMore=True)
@@ -289,7 +292,7 @@ def test_historical_news_end_has_more_true_round_trip():
     assert args.hasMore is True
 
 
-def test_historical_news_request_proto_round_trip_carries_every_field():
+def test_historical_news_request_proto_round_trip_carries_every_field() -> None:
     proto = createHistoricalNewsRequestProto(
         reqId=7,
         conId=265598,
@@ -313,7 +316,7 @@ def test_historical_news_request_proto_round_trip_carries_every_field():
 # ---------------------------------------------------------------------------
 
 
-def test_tick_news_empty_proto_returns_safe_defaults():
+def test_tick_news_empty_proto_returns_safe_defaults() -> None:
     args = createTickNewsArgs(TickNews_pb2.TickNews())
     assert args.reqId == 0
     assert args.timeStamp == 0
@@ -323,7 +326,7 @@ def test_tick_news_empty_proto_returns_safe_defaults():
     assert args.extraData == ""
 
 
-def test_tick_news_wire_timestamp_int64_maps_to_camelCase_timeStamp():
+def test_tick_news_wire_timestamp_int64_maps_to_camelCase_timeStamp() -> None:
     """Wire field is ``timestamp`` (lowercase); wrapper signature uses
     ``timeStamp`` (camel). Args dataclass mirrors the wrapper."""
     proto = TickNews_pb2.TickNews(
@@ -343,7 +346,7 @@ def test_tick_news_wire_timestamp_int64_maps_to_camelCase_timeStamp():
     assert args.extraData == "x"
 
 
-def test_tick_news_domain_helper_yields_news_tick_without_contract():
+def test_tick_news_domain_helper_yields_news_tick_without_contract() -> None:
     """Contract is attached by the wrapper from its per-reqId snapshot
     — the converter leaves ``contract`` as None."""
     proto = TickNews_pb2.TickNews(
@@ -368,27 +371,27 @@ def test_tick_news_domain_helper_yields_news_tick_without_contract():
 # ---------------------------------------------------------------------------
 
 
-def test_wsh_meta_data_empty_proto():
+def test_wsh_meta_data_empty_proto() -> None:
     args = createWshMetaDataArgs(WshMetaData_pb2.WshMetaData())
     assert args.reqId == 0
     assert args.dataJson == ""
 
 
-def test_wsh_meta_data_full_round_trip():
+def test_wsh_meta_data_full_round_trip() -> None:
     proto = WshMetaData_pb2.WshMetaData(reqId=7, dataJson='{"k":"v"}')
     args = createWshMetaDataArgs(proto)
     assert args.reqId == 7
     assert args.dataJson == '{"k":"v"}'
 
 
-def test_wsh_meta_data_request_proto_round_trip():
+def test_wsh_meta_data_request_proto_round_trip() -> None:
     proto = createWshMetaDataRequestProto(7)
     decoded = WshMetaDataRequest_pb2.WshMetaDataRequest()
     decoded.ParseFromString(proto.SerializeToString())
     assert decoded.reqId == 7
 
 
-def test_cancel_wsh_meta_data_round_trip():
+def test_cancel_wsh_meta_data_round_trip() -> None:
     proto = createCancelWshMetaDataProto(7)
     decoded = CancelWshMetaData_pb2.CancelWshMetaData()
     decoded.ParseFromString(proto.SerializeToString())
@@ -400,20 +403,20 @@ def test_cancel_wsh_meta_data_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_wsh_event_data_empty_proto():
+def test_wsh_event_data_empty_proto() -> None:
     args = createWshEventDataArgs(WshEventData_pb2.WshEventData())
     assert args.reqId == 0
     assert args.dataJson == ""
 
 
-def test_wsh_event_data_full_round_trip():
+def test_wsh_event_data_full_round_trip() -> None:
     proto = WshEventData_pb2.WshEventData(reqId=7, dataJson='{"events":[]}')
     args = createWshEventDataArgs(proto)
     assert args.reqId == 7
     assert args.dataJson == '{"events":[]}'
 
 
-def test_wsh_event_data_request_proto_round_trip_all_flags_true():
+def test_wsh_event_data_request_proto_round_trip_all_flags_true() -> None:
     """proto3 default for ``fillWatchlist``/``fillPortfolio``/``fillCompetitors``
     is False — every bool flag must round-trip True or the user's
     request silently changes shape on the wire."""
@@ -441,7 +444,7 @@ def test_wsh_event_data_request_proto_round_trip_all_flags_true():
     assert decoded.totalLimit == 100
 
 
-def test_wsh_event_data_request_proto_round_trip_all_flags_false():
+def test_wsh_event_data_request_proto_round_trip_all_flags_false() -> None:
     data = WshEventData(
         conId=265598,
         filter="",
@@ -462,7 +465,7 @@ def test_wsh_event_data_request_proto_round_trip_all_flags_false():
     assert decoded.fillCompetitors is False
 
 
-def test_cancel_wsh_event_data_round_trip():
+def test_cancel_wsh_event_data_round_trip() -> None:
     proto = createCancelWshEventDataProto(7)
     decoded = CancelWshEventData_pb2.CancelWshEventData()
     decoded.ParseFromString(proto.SerializeToString())
@@ -481,7 +484,9 @@ def test_cancel_wsh_event_data_round_trip():
         createCancelNewsBulletinsProto,
     ],
 )
-def test_empty_body_request_envelopes_serialize_to_empty_bytes(factory):
+def test_empty_body_request_envelopes_serialize_to_empty_bytes(
+    factory: Callable[[], Message],
+) -> None:
     """Empty body must serialize to zero bytes so the wire framing is
     just the 4-byte msgId, no trailing payload."""
     assert factory().SerializeToString() == b""

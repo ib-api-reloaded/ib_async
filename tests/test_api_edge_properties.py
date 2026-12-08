@@ -30,7 +30,7 @@ DURATION = re.compile(r"[1-9][0-9]* [SDWMY]")
 
 @given(text=st.text(alphabet="0123456789 SDWMYsdX-", max_size=8))
 @examples()
-def test_duration_accepted_only_as_count_and_unit(text):
+def test_duration_accepted_only_as_count_and_unit(text: str) -> None:
     if DURATION.fullmatch(text):
         assert checkDuration(text) == text
     else:
@@ -53,8 +53,8 @@ months = st.one_of(
 )
 @examples()
 def test_option_strike_searches_accept_documented_months(
-    secType, symbol, exchange, monthList
-):
+    secType: str, symbol: str, exchange: str, monthList: list[str]
+) -> None:
     underlying = ibi.Contract(
         secType=secType, symbol=symbol, exchange=exchange, currency="USD"
     )
@@ -94,7 +94,9 @@ OPTIONS = [name for name in _SWITCHES if name not in ("twsVersion", "gateway")]
     ),
 )
 @examples()
-def test_ibc_command_lists_each_set_option_once(twsVersion, gateway, windows, values):
+def test_ibc_command_lists_each_set_option_once(
+    twsVersion: int | str, gateway: bool, windows: bool, values: dict[str, str]
+) -> None:
     ibc = IBC(twsVersion, gateway=gateway, **values)
     ibc._isWindows = windows
     command = ibc._command()
@@ -140,7 +142,7 @@ def flexXml(draw: st.DrawFn) -> tuple[bytes, dict[str, list[dict[str, str]]]]:
     return et.tostring(root), rows
 
 
-def parsed(value: str) -> object:
+def parsed(value: str) -> str | int | float:
     """The value FlexReport.extract(parseNumbers=True) returns for ``value``."""
     try:
         number = float(value)
@@ -154,7 +156,10 @@ def parsed(value: str) -> object:
 
 @given(report=flexXml())
 @examples()
-def test_flex_report_extracts_all_rows(report, tmp_path_factory):
+def test_flex_report_extracts_all_rows(
+    report: tuple[bytes, dict[str, list[dict[str, str]]]],
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
     data, rows = report
     path = tmp_path_factory.mktemp("flex") / "report.xml"
     path.write_bytes(data)
@@ -171,7 +176,9 @@ def test_flex_report_extracts_all_rows(report, tmp_path_factory):
 
 @given(junk=st.binary(max_size=40).filter(lambda b: not b.startswith(b"<")))
 @examples()
-def test_non_xml_file_raises_flex_error(junk, tmp_path_factory):
+def test_non_xml_file_raises_flex_error(
+    junk: bytes, tmp_path_factory: pytest.TempPathFactory
+) -> None:
     path = tmp_path_factory.mktemp("flex") / "junk.xml"
     path.write_bytes(junk)
     with pytest.raises(FlexError):
@@ -185,7 +192,9 @@ def test_non_xml_file_raises_flex_error(junk, tmp_path_factory):
     )
 )
 @examples()
-def test_tag_value_options_are_copied_not_shared(options):
+def test_tag_value_options_are_copied_not_shared(
+    options: list[ibi.TagValue] | tuple[ibi.TagValue],
+) -> None:
     copied = _tagValueList(options)
     assert copied == list(options)
     assert copied is not options

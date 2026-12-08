@@ -53,7 +53,7 @@ def _nqz6() -> Future:
     return contract
 
 
-def _limit_order() -> LimitOrder:
+def _limit_order() -> Order:
     order = LimitOrder("BUY", 1, 29403.25, tif="GTC")
     order.orderId = 10282
     order.clientId = 169

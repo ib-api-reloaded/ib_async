@@ -55,9 +55,11 @@ Version 3.2.0 (Unreleased)
   registry keeps the session's requests that have no reqId (account
   updates, positions, news bulletins, the market data type).
 * ``make lint`` and CI run ruff's annotation rules (``ANN``) on the
-  library and the scripts: an unannotated parameter or return, or an
-  ``Any``, fails the build. Tests, examples and ``docs/conf.py`` are
-  exempt until they are annotated too.
+  library, the tests, the scripts, the examples and ``docs/conf.py``: an
+  unannotated parameter or return, or an ``Any``, fails the build. The
+  marimo notebooks are exempt, since marimo owns each cell's signature.
+  ``make typecheck`` runs mypy over the tests as well as the library,
+  and ``make examples-check`` type-checks the GUI examples too.
 
 3.1
 ---

@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import PyQt5.QtWidgets as qt
 
 # import PySide6.QtWidgets as qt
-from ib_async import IB, util
+from ib_async import IB, Contract, Ticker, util
 
 # every contract class, for eval() of the contract the user types
 from ib_async.contract import *  # noqa: F403
+
+if TYPE_CHECKING:
+    from PyQt5.QtGui import QCloseEvent
 
 
 class TickerTable(qt.QTableWidget):
@@ -21,38 +26,43 @@ class TickerTable(qt.QTableWidget):
         "close",
     )
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: qt.QWidget | None = None) -> None:
         qt.QTableWidget.__init__(self, parent)
-        self.conId2Row = {}
+        self.conId2Row: dict[int, int] = {}
         self.setColumnCount(len(self.headers))
         self.setHorizontalHeaderLabels(self.headers)
         self.setAlternatingRowColors(True)
 
-    def __contains__(self, contract):
+    def __contains__(self, contract: Contract) -> bool:
         if not contract.conId:
             raise ValueError("qualify the contract first")
         return contract.conId in self.conId2Row
 
-    def addTicker(self, ticker):
+    def addTicker(self, ticker: Ticker[None]) -> None:
+        contract = ticker.contract
+        if contract is None:
+            # reqMktData's Ticker always has its contract.
+            return
         row = self.rowCount()
         self.insertRow(row)
-        self.conId2Row[ticker.contract.conId] = row
+        self.conId2Row[contract.conId] = row
         for col in range(len(self.headers)):
             item = qt.QTableWidgetItem("-")
             self.setItem(row, col, item)
         item = self.item(row, 0)
         item.setText(
-            ticker.contract.symbol
-            + (ticker.contract.currency if ticker.contract.secType == "CASH" else "")
+            contract.symbol + (contract.currency if contract.secType == "CASH" else "")
         )
         self.resizeColumnsToContents()
 
-    def clearTickers(self):
+    def clearTickers(self) -> None:
         self.setRowCount(0)
         self.conId2Row.clear()
 
-    def onPendingTickers(self, tickers):
+    def onPendingTickers(self, tickers: set[Ticker[None]]) -> None:
         for ticker in tickers:
+            if ticker.contract is None:
+                continue
             row = self.conId2Row[ticker.contract.conId]
             for col, header in enumerate(self.headers):
                 if col == 0:
@@ -63,7 +73,7 @@ class TickerTable(qt.QTableWidget):
 
 
 class Window(qt.QWidget):
-    def __init__(self, host, port, clientId):
+    def __init__(self, host: str, port: int, clientId: int) -> None:
         qt.QWidget.__init__(self)
         self.edit = qt.QLineEdit("", self)
         self.edit.editingFinished.connect(self.add)
@@ -79,7 +89,7 @@ class Window(qt.QWidget):
         self.ib = IB()
         self.ib.pendingTickersEvent += self.table.onPendingTickers
 
-    def add(self, text=""):
+    def add(self, text: str = "") -> None:
         text = text or self.edit.text()
         if text:
             contract = eval(text)
@@ -92,7 +102,7 @@ class Window(qt.QWidget):
                 self.table.addTicker(ticker)
             self.edit.setText(text)
 
-    def onConnectButtonClicked(self, _):
+    def onConnectButtonClicked(self, _: bool) -> None:
         if self.ib.isConnected():
             self.ib.disconnect()
             self.table.clearTickers()
@@ -113,7 +123,7 @@ class Window(qt.QWidget):
                 self.add(f"Forex('{symbol}')")
             self.add("Stock('TSLA', 'SMART', 'USD')")
 
-    def closeEvent(self, ev):
+    def closeEvent(self, ev: QCloseEvent | None) -> None:
         loop = util.getLoop()
         loop.stop()
 

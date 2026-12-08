@@ -19,15 +19,17 @@ keeping one canonical implementation means a future tweak to the
 
 from __future__ import annotations
 
+import datetime as dt
 import struct
 
 import ib_async as ibi
 from ib_async._pb_msgids import PROTOBUF_MSG_ID
+from ib_async.objects import EmptyT
 from ib_async.order import Order, OrderStatus, Trade
 
 
 def inject_trade(
-    ib: ibi.IB,
+    ib: ibi.IB[EmptyT],
     *,
     orderId: int = 1,
     permId: int = 1,
@@ -58,12 +60,12 @@ def inject_trade(
 
 
 def inject_fill(
-    ib: ibi.IB,
+    ib: ibi.IB[EmptyT],
     *,
     execId: str,
     permId: int = 1,
     contract: ibi.Contract | None = None,
-    time: object | None = None,
+    time: dt.datetime | None = None,
 ) -> ibi.Fill:
     """Construct a Fill and register it on the wrapper's fills map keyed
     by execId."""
@@ -82,7 +84,20 @@ def inject_fill(
     return fill
 
 
-def _ibAtVersion(version: int) -> ibi.IB:
+def wireBar(date: str, bar: ibi.BarData | None = None) -> ibi.BarData:
+    """Return ``bar`` (an empty BarData by default) with its date set to
+    the wire string ``date``, as the decoder hands bars to the wrapper.
+
+    The wrapper's historicalData parses the string. BarData.date is
+    annotated as a date or datetime only, so setattr stores the string.
+    """
+    if bar is None:
+        bar = ibi.BarData()
+    setattr(bar, "date", date)
+    return bar
+
+
+def _ibAtVersion(version: int) -> ibi.IB[None]:
     """Construct an ``IB`` pinned to the given server version with the
     client pretend-connected.
 
@@ -97,11 +112,12 @@ def _ibAtVersion(version: int) -> ibi.IB:
     return ib
 
 
-def _captureSend(ib: ibi.IB) -> list[bytes]:
+def _captureSend(ib: ibi.IB[EmptyT]) -> list[bytes]:
     """Replace the connection's ``sendMsg`` with a capture list the test
     can inspect. Returns the list of bytes written."""
     sent: list[bytes] = []
-    ib.client.conn.sendMsg = sent.append  # type: ignore[method-assign]
+    # An instance attribute replaces the method on this connection only.
+    setattr(ib.client.conn, "sendMsg", sent.append)
     return sent
 
 

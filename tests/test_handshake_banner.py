@@ -24,7 +24,7 @@ class _RecordingConnection:
     def __init__(self) -> None:
         self.sent: list[bytes] = []
 
-    async def connectAsync(self, host, port) -> None:
+    async def connectAsync(self, host: str, port: int) -> None:
         return None
 
     def sendMsg(self, msg: bytes) -> None:
@@ -53,7 +53,7 @@ def _sentBanner() -> bytes:
     return banner
 
 
-def test_banner_asks_for_server_versions_10_51_to_10_53():
+def test_banner_asks_for_server_versions_10_51_to_10_53() -> None:
     body = b"v226..228"
 
     assert _sentBanner() == b"API\0" + struct.pack(">I", len(body)) + body

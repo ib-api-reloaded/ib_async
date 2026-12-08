@@ -43,12 +43,26 @@ from ib_async.objects import (
     TickData,
 )
 
+# The tick and depth record classes the shape tests take.
+TickRecordType = (
+    type[TickData[None]]
+    | type[HistoricalTick]
+    | type[HistoricalTickBidAsk]
+    | type[HistoricalTickLast]
+    | type[TickByTickAllLast[None]]
+    | type[TickByTickBidAsk]
+    | type[TickByTickMidPoint]
+    | type[MktDepthData]
+    | type[DOMLevel]
+    | type[PriceIncrement]
+)
+
 # ---------------------------------------------------------------------------
 # BarData / RealTimeBar — Decimal | None semantics
 # ---------------------------------------------------------------------------
 
 
-def test_bar_data_default_numerics_are_none():
+def test_bar_data_default_numerics_are_none() -> None:
     bar = BarData()
     assert bar.open is None
     assert bar.high is None
@@ -59,7 +73,7 @@ def test_bar_data_default_numerics_are_none():
     assert bar.barCount == 0
 
 
-def test_real_time_bar_default_numerics_are_none():
+def test_real_time_bar_default_numerics_are_none() -> None:
     rt = RealTimeBar()
     assert rt.open is None
     assert rt.high is None
@@ -70,25 +84,25 @@ def test_real_time_bar_default_numerics_are_none():
     assert rt.count == 0
 
 
-def test_bar_data_unset_open_is_falsy():
+def test_bar_data_unset_open_is_falsy() -> None:
     """The ``Decimal('NaN')`` truthy-trap fix: ``if bar.open:`` must be
     False on an unset open, not silently True."""
     bar = BarData()
     assert not bar.open
 
 
-def test_bar_data_zero_open_is_falsy_too():
+def test_bar_data_zero_open_is_falsy_too() -> None:
     bar = BarData(open=Decimal(0))
     assert not bar.open
 
 
-def test_bar_data_nonzero_open_is_truthy():
+def test_bar_data_nonzero_open_is_truthy() -> None:
     bar = BarData(open=Decimal("150.25"))
     assert bar.open
     assert bar.open == Decimal("150.25")
 
 
-def test_bar_data_safe_decimal_round_trip_from_wire_strings():
+def test_bar_data_safe_decimal_round_trip_from_wire_strings() -> None:
     """The historicalData decoder routes wire strings through
     safe_decimal — verify the resulting BarData behaves as expected."""
     bar = BarData(
@@ -126,7 +140,7 @@ def test_bar_data_safe_decimal_round_trip_from_wire_strings():
         PriceIncrement,
     ],
 )
-def test_tick_record_is_real_dataclass(cls):
+def test_tick_record_is_real_dataclass(cls: TickRecordType) -> None:
     """v3.0: NamedTuples are gone; structural shape is @dataclass."""
     assert is_dataclass(cls)
 
@@ -146,11 +160,11 @@ def test_tick_record_is_real_dataclass(cls):
         PriceIncrement,
     ],
 )
-def test_tick_record_has_slots(cls):
+def test_tick_record_has_slots(cls: TickRecordType) -> None:
     assert "__slots__" in cls.__dict__
 
 
-def test_tick_data_is_frozen():
+def test_tick_data_is_frozen() -> None:
 
     td = TickData(
         time=datetime(2026, 5, 9, tzinfo=UTC),
@@ -162,13 +176,13 @@ def test_tick_data_is_frozen():
         td.price = 200.0  # type: ignore[misc]
 
 
-def test_dom_level_is_frozen():
+def test_dom_level_is_frozen() -> None:
     dom = DOMLevel(price=150.25, size=100.0, marketMaker="ARCA")
     with pytest.raises(FrozenInstanceError):
         dom.price = 200.0  # type: ignore[misc]
 
 
-def test_mkt_depth_data_round_trip():
+def test_mkt_depth_data_round_trip() -> None:
 
     md = MktDepthData(
         time=datetime(2026, 5, 9, tzinfo=UTC),
@@ -189,7 +203,7 @@ def test_mkt_depth_data_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_tick_by_tick_all_last_carries_tick_attrib_last():
+def test_tick_by_tick_all_last_carries_tick_attrib_last() -> None:
 
     attrib = TickAttribLast(pastLimit=True, unreported=False)
     t = TickByTickAllLast(
@@ -205,7 +219,7 @@ def test_tick_by_tick_all_last_carries_tick_attrib_last():
     assert t.tickAttribLast.unreported is False
 
 
-def test_tick_by_tick_bid_ask_carries_tick_attrib_bid_ask():
+def test_tick_by_tick_bid_ask_carries_tick_attrib_bid_ask() -> None:
 
     attrib = TickAttribBidAsk(bidPastLow=False, askPastHigh=True)
     t = TickByTickBidAsk(
@@ -219,7 +233,7 @@ def test_tick_by_tick_bid_ask_carries_tick_attrib_bid_ask():
     assert t.tickAttribBidAsk.askPastHigh is True
 
 
-def test_tick_by_tick_mid_point_minimal_record():
+def test_tick_by_tick_mid_point_minimal_record() -> None:
 
     t = TickByTickMidPoint(time=datetime(2026, 5, 9, tzinfo=UTC), midPoint=150.25)
     assert t.midPoint == 150.25
@@ -230,13 +244,13 @@ def test_tick_by_tick_mid_point_minimal_record():
 # ---------------------------------------------------------------------------
 
 
-def test_historical_tick_minimal_record():
+def test_historical_tick_minimal_record() -> None:
 
     t = HistoricalTick(time=datetime(2026, 5, 9, tzinfo=UTC), price=150.25, size=100.0)
     assert t.price == 150.25
 
 
-def test_historical_tick_bid_ask_carries_attrib():
+def test_historical_tick_bid_ask_carries_attrib() -> None:
 
     attrib = TickAttribBidAsk(bidPastLow=True, askPastHigh=False)
     t = HistoricalTickBidAsk(
@@ -250,7 +264,7 @@ def test_historical_tick_bid_ask_carries_attrib():
     assert t.tickAttribBidAsk.bidPastLow is True
 
 
-def test_historical_tick_last_carries_attrib():
+def test_historical_tick_last_carries_attrib() -> None:
 
     attrib = TickAttribLast(pastLimit=False, unreported=True)
     t = HistoricalTickLast(
@@ -270,7 +284,7 @@ def test_historical_tick_last_carries_attrib():
 # ---------------------------------------------------------------------------
 
 
-def test_price_increment_keyword_construction():
+def test_price_increment_keyword_construction() -> None:
     pi = PriceIncrement(lowEdge=0.0, increment=0.01)
     assert pi.lowEdge == 0.0
     assert pi.increment == 0.01

@@ -37,7 +37,7 @@ from tests._helpers import _captureSend, _decodeProtoFrame, _ibAtVersion
 # ---------------------------------------------------------------------------
 
 
-def test_place_order_uses_protobuf_at_gate_and_round_trips_clientId():
+def test_place_order_uses_protobuf_at_gate_and_round_trips_clientId() -> None:
     ib = _ibAtVersion(203)  # MIN_SERVER_VER_PROTOBUF_PLACE_ORDER
     sent = _captureSend(ib)
     contract = ibi.Stock("AAPL", "SMART", "USD")
@@ -59,7 +59,7 @@ def test_place_order_uses_protobuf_at_gate_and_round_trips_clientId():
 # ---------------------------------------------------------------------------
 
 
-def test_cancel_order_uses_protobuf_at_gate():
+def test_cancel_order_uses_protobuf_at_gate() -> None:
 
     ib = _ibAtVersion(203)
     sent = _captureSend(ib)
@@ -80,7 +80,7 @@ def test_cancel_order_uses_protobuf_at_gate():
 # ---------------------------------------------------------------------------
 
 
-def test_req_open_orders_uses_protobuf_at_gate():
+def test_req_open_orders_uses_protobuf_at_gate() -> None:
     # gate is REST_MESSAGES_2 (212) — actually REQ_OPEN_ORDERS is gated
     # at COMPLETED_ORDER (204) per the table.
     ib = _ibAtVersion(204)
@@ -92,7 +92,7 @@ def test_req_open_orders_uses_protobuf_at_gate():
     assert body == b""
 
 
-def test_req_all_open_orders_uses_protobuf_at_gate():
+def test_req_all_open_orders_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(204)
     sent = _captureSend(ib)
     ib.client.reqAllOpenOrders()
@@ -101,7 +101,7 @@ def test_req_all_open_orders_uses_protobuf_at_gate():
     assert body == b""
 
 
-def test_req_global_cancel_uses_protobuf_at_gate():
+def test_req_global_cancel_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(203)
     sent = _captureSend(ib)
     ib.client.reqGlobalCancel()
@@ -114,7 +114,7 @@ def test_req_global_cancel_uses_protobuf_at_gate():
 # ---------------------------------------------------------------------------
 
 
-def test_req_auto_open_orders_carries_bool_flag():
+def test_req_auto_open_orders_carries_bool_flag() -> None:
     ib = _ibAtVersion(204)
     sent = _captureSend(ib)
     ib.client.reqAutoOpenOrders(True)
@@ -125,7 +125,7 @@ def test_req_auto_open_orders_carries_bool_flag():
     assert proto.autoBind is True
 
 
-def test_req_completed_orders_carries_api_only_flag():
+def test_req_completed_orders_carries_api_only_flag() -> None:
     ib = _ibAtVersion(204)
     sent = _captureSend(ib)
     ib.client.reqCompletedOrders(apiOnly=False)
@@ -147,7 +147,7 @@ def test_req_completed_orders_carries_api_only_flag():
 # ---------------------------------------------------------------------------
 
 
-def test_req_contract_details_uses_protobuf_at_gate():
+def test_req_contract_details_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(205)
     sent = _captureSend(ib)
     contract = ibi.Stock("AAPL", "SMART", "USD")
@@ -161,7 +161,7 @@ def test_req_contract_details_uses_protobuf_at_gate():
     assert proto.contract.secType == "STK"
 
 
-def test_req_contract_details_option_chain_sweep_sends_no_strike():
+def test_req_contract_details_option_chain_sweep_sends_no_strike() -> None:
     """An option-chain sweep asks for EVERY strike of a contract month by
     leaving strike unset. Presence is meaningful on the wire: a present
     ``strike: 0`` asks the server for an instrument struck at zero, and it
@@ -189,7 +189,9 @@ def test_req_contract_details_option_chain_sweep_sends_no_strike():
     assert proto.contract.lastTradeDateOrContractMonth == "202609"
 
 
-def test_req_contract_details_keeps_the_month_filter_and_drops_the_resolved_expiry():
+def test_req_contract_details_keeps_the_month_filter_and_drops_the_resolved_expiry() -> (
+    None
+):
     """``lastTradeDateOrContractMonth`` (the request's month scope) and
     ``lastTradeDate`` (one already-resolved contract's exact expiry, gate
     182) are different fields. The month scope MUST reach the server; the
@@ -221,7 +223,7 @@ def test_req_contract_details_keeps_the_month_filter_and_drops_the_resolved_expi
 # ---------------------------------------------------------------------------
 
 
-def test_req_executions_uses_protobuf_at_gate():
+def test_req_executions_uses_protobuf_at_gate() -> None:
     ib = _ibAtVersion(201)
     sent = _captureSend(ib)
     ef = ibi.ExecutionFilter(clientId=7, symbol="AAPL")

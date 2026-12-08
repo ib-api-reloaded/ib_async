@@ -28,8 +28,16 @@ from tests._session import (
 STOCK = ibi.Stock("AAPL", "SMART", "USD", conId=265598)
 OPTION = ibi.Option("AAPL", "20261218", 150, "C", "SMART", conId=1)
 
-# What a request that timed out returns.
-Answer = list[ibi.ContractDescription] | ibi.HistoricalSchedule | None
+# What the requests with a time limit return.
+Answer = (
+    list[ibi.ContractDescription]
+    | list[ibi.PriceIncrement]
+    | ibi.OptionComputation
+    | str
+    | list[ibi.HistoricalNews]
+    | ibi.HistoricalSchedule
+    | None
+)
 
 
 @dataclass(frozen=True, slots=True)

@@ -11,18 +11,25 @@ touched.
 
 from __future__ import annotations
 
+import email.message
 import importlib.util
 import io
 import lzma
 import struct
 import sys
 import urllib.error
+import urllib.request
 import zipfile
 from pathlib import Path
+from types import ModuleType
+from typing import Never
 
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
+
+# The twsapi CLI module, its pin module, and the redirected pyproject.toml.
+Tooling = tuple[ModuleType, ModuleType, Path]
 
 PYPROJECT_SNIPPET = """\
 [project]
@@ -56,7 +63,7 @@ INDEX_HTML = """
 """
 
 
-def _load(name: str):
+def _load(name: str) -> ModuleType:
     path = SCRIPTS / f"{name}.py"
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -66,7 +73,7 @@ def _load(name: str):
 
 
 @pytest.fixture
-def tooling(tmp_path, monkeypatch):
+def tooling(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Tooling:
     """The twsapi CLI with its pin and cache redirected into tmp_path."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     twsapi = _load("twsapi")
@@ -153,7 +160,7 @@ def _installer(version: str = "1053.01") -> bytes:
 # -- installer page -----------------------------------------------------------
 
 
-def test_published_versions_reads_channels_not_nav_labels(tooling):
+def test_published_versions_reads_channels_not_nav_labels(tooling: Tooling) -> None:
     twsapi, _, _ = tooling
 
     assert twsapi.archive.published_versions(INDEX_HTML) == {
@@ -165,13 +172,13 @@ def test_published_versions_reads_channels_not_nav_labels(tooling):
 # -- archive layout -----------------------------------------------------------
 
 
-def test_complete_archive_is_pinnable(tooling):
+def test_complete_archive_is_pinnable(tooling: Tooling) -> None:
     twsapi, _, _ = tooling
 
     assert twsapi.archive.layout_problems(_archive(), "10.51.01") == []
 
 
-def test_archive_with_mismatched_version_marker_is_refused(tooling):
+def test_archive_with_mismatched_version_marker_is_refused(tooling: Tooling) -> None:
     twsapi, _, _ = tooling
 
     problems = twsapi.archive.layout_problems(_archive("10.50.02"), "10.51.01")
@@ -179,7 +186,7 @@ def test_archive_with_mismatched_version_marker_is_refused(tooling):
     assert any("10.50.02" in p for p in problems)
 
 
-def test_non_zip_is_refused(tooling):
+def test_non_zip_is_refused(tooling: Tooling) -> None:
     twsapi, _, _ = tooling
 
     assert twsapi.archive.layout_problems(b"<html>404</html>", "10.51.01") == [
@@ -187,7 +194,9 @@ def test_non_zip_is_refused(tooling):
     ]
 
 
-def test_extract_keeps_only_what_the_build_uses(tooling, tmp_path):
+def test_extract_keeps_only_what_the_build_uses(
+    tooling: Tooling, tmp_path: Path
+) -> None:
     twsapi, _, _ = tooling
     dest = tmp_path / "cache"
 
@@ -203,7 +212,7 @@ def test_extract_keeps_only_what_the_build_uses(tooling, tmp_path):
 # -- installers ---------------------------------------------------------------
 
 
-def test_installer_files_are_where_ibkr_installs_them(tooling):
+def test_installer_files_are_where_ibkr_installs_them(tooling: Tooling) -> None:
     twsapi, _, _ = tooling
 
     assert twsapi.installer.files(_installer()) == {
@@ -213,13 +222,13 @@ def test_installer_files_are_where_ibkr_installs_them(tooling):
     }
 
 
-def test_installer_is_pinnable(tooling):
+def test_installer_is_pinnable(tooling: Tooling) -> None:
     twsapi, _, _ = tooling
 
     assert twsapi.archive.layout_problems(_installer(), "10.53.01") == []
 
 
-def test_installer_of_another_version_is_refused(tooling):
+def test_installer_of_another_version_is_refused(tooling: Tooling) -> None:
     twsapi, _, _ = tooling
 
     problems = twsapi.archive.layout_problems(_installer("1050.02"), "10.53.01")
@@ -227,7 +236,7 @@ def test_installer_of_another_version_is_refused(tooling):
     assert any("1050.02" in p for p in problems)
 
 
-def test_extract_reads_an_installer(tooling, tmp_path):
+def test_extract_reads_an_installer(tooling: Tooling, tmp_path: Path) -> None:
     twsapi, _, _ = tooling
     dest = tmp_path / "cache"
 
@@ -240,7 +249,7 @@ def test_extract_reads_an_installer(tooling, tmp_path):
     ]
 
 
-def test_cut_short_installer_is_refused(tooling):
+def test_cut_short_installer_is_refused(tooling: Tooling) -> None:
     twsapi, _, _ = tooling
 
     problems = twsapi.archive.layout_problems(_installer()[:-40], "10.53.01")
@@ -252,11 +261,15 @@ def test_cut_short_installer_is_refused(tooling):
 # -- reading archives ---------------------------------------------------------
 
 
-def test_pruned_archive_reads_as_unavailable(tooling, monkeypatch):
+def test_pruned_archive_reads_as_unavailable(
+    tooling: Tooling, monkeypatch: pytest.MonkeyPatch
+) -> None:
     twsapi, _, _ = tooling
 
-    def gone(*_args, **_kwargs):
-        raise urllib.error.HTTPError("u", 404, "Not Found", {}, None)
+    def gone(*_args: str | urllib.request.Request, **_kwargs: float) -> Never:
+        raise urllib.error.HTTPError(
+            "u", 404, "Not Found", email.message.Message(), None
+        )
 
     monkeypatch.setattr(twsapi.archive.urllib.request, "urlopen", gone)
 
@@ -264,7 +277,9 @@ def test_pruned_archive_reads_as_unavailable(tooling, monkeypatch):
         twsapi.archive.read("https://example.invalid/twsapi.zip")
 
 
-def test_missing_local_archive_reads_as_unavailable(tooling, tmp_path):
+def test_missing_local_archive_reads_as_unavailable(
+    tooling: Tooling, tmp_path: Path
+) -> None:
     twsapi, _, _ = tooling
 
     with pytest.raises(twsapi.archive.ArchiveUnavailable, match="no such"):
@@ -274,7 +289,7 @@ def test_missing_local_archive_reads_as_unavailable(tooling, tmp_path):
 # -- pin rewrite --------------------------------------------------------------
 
 
-def test_save_rewrites_only_the_pin(tooling):
+def test_save_rewrites_only_the_pin(tooling: Tooling) -> None:
     _, meta_module, pyproject = tooling
 
     meta_module.save(meta_module.TwsapiMeta(version="1051.01", archive_sha256="new"))
@@ -288,7 +303,7 @@ def test_save_rewrites_only_the_pin(tooling):
 # -- bump ---------------------------------------------------------------------
 
 
-def test_bump_pins_and_primes_the_cache(tooling, tmp_path):
+def test_bump_pins_and_primes_the_cache(tooling: Tooling, tmp_path: Path) -> None:
     twsapi, meta_module, _ = tooling
     data = _archive()
     source = tmp_path / "twsapi_macunix.1051.01.zip"
@@ -303,7 +318,9 @@ def test_bump_pins_and_primes_the_cache(tooling, tmp_path):
     assert meta.proto_dir.is_dir()
 
 
-def test_bump_refuses_an_unpinnable_archive_and_keeps_the_old_pin(tooling, tmp_path):
+def test_bump_refuses_an_unpinnable_archive_and_keeps_the_old_pin(
+    tooling: Tooling, tmp_path: Path
+) -> None:
     twsapi, meta_module, pyproject = tooling
     source = tmp_path / "no-protos.zip"
     source.write_bytes(_archive(protos=False))
@@ -314,7 +331,9 @@ def test_bump_refuses_an_unpinnable_archive_and_keeps_the_old_pin(tooling, tmp_p
     assert meta_module.load().version == "1046.01"
 
 
-def test_bump_from_an_installer_url_pins_the_url(tooling, monkeypatch):
+def test_bump_from_an_installer_url_pins_the_url(
+    tooling: Tooling, monkeypatch: pytest.MonkeyPatch
+) -> None:
     twsapi, meta_module, pyproject = tooling
     data = _installer()
     monkeypatch.setattr(
@@ -333,7 +352,9 @@ def test_bump_from_an_installer_url_pins_the_url(tooling, monkeypatch):
     )
 
 
-def test_bump_from_a_local_installer_pins_the_given_url(tooling, tmp_path):
+def test_bump_from_a_local_installer_pins_the_given_url(
+    tooling: Tooling, tmp_path: Path
+) -> None:
     twsapi, meta_module, _ = tooling
     source = tmp_path / "tws-api-latest-linux-x64.sh"
     source.write_bytes(_installer())
@@ -344,7 +365,7 @@ def test_bump_from_a_local_installer_pins_the_given_url(tooling, tmp_path):
     assert meta_module.load().archive_url == INSTALLER_URL
 
 
-def test_bump_to_a_zip_drops_the_pinned_url(tooling, tmp_path):
+def test_bump_to_a_zip_drops_the_pinned_url(tooling: Tooling, tmp_path: Path) -> None:
     twsapi, meta_module, pyproject = tooling
     installer = tmp_path / "installer.sh"
     installer.write_bytes(_installer("1051.01"))
@@ -366,7 +387,7 @@ def test_bump_to_a_zip_drops_the_pinned_url(tooling, tmp_path):
 # -- unpack -------------------------------------------------------------------
 
 
-def test_unpack_writes_the_installed_tree(tooling, tmp_path):
+def test_unpack_writes_the_installed_tree(tooling: Tooling, tmp_path: Path) -> None:
     twsapi, _, _ = tooling
     source = tmp_path / "installer.sh"
     source.write_bytes(_installer())
@@ -382,7 +403,9 @@ def test_unpack_writes_the_installed_tree(tooling, tmp_path):
     ]
 
 
-def test_unpack_reads_a_zip_without_its_top_directory(tooling, tmp_path):
+def test_unpack_reads_a_zip_without_its_top_directory(
+    tooling: Tooling, tmp_path: Path
+) -> None:
     twsapi, _, _ = tooling
     source = tmp_path / "twsapi.zip"
     source.write_bytes(_archive())
@@ -393,7 +416,9 @@ def test_unpack_reads_a_zip_without_its_top_directory(tooling, tmp_path):
     assert (dest / "source" / "proto" / "Order.proto").is_file()
 
 
-def test_unpack_refuses_a_directory_with_files(tooling, tmp_path):
+def test_unpack_refuses_a_directory_with_files(
+    tooling: Tooling, tmp_path: Path
+) -> None:
     twsapi, _, _ = tooling
     source = tmp_path / "installer.sh"
     source.write_bytes(_installer())
@@ -410,8 +435,10 @@ def test_unpack_refuses_a_directory_with_files(tooling, tmp_path):
 
 
 def test_status_check_fails_when_the_pinned_archive_is_gone(
-    tooling, monkeypatch, capsys
-):
+    tooling: Tooling,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     twsapi, _, _ = tooling
     monkeypatch.setattr(
         twsapi.archive,
@@ -430,7 +457,9 @@ def test_status_check_fails_when_the_pinned_archive_is_gone(
     assert "Latest  1051.01" in out
 
 
-def test_status_without_check_only_reports(tooling, monkeypatch):
+def test_status_without_check_only_reports(
+    tooling: Tooling, monkeypatch: pytest.MonkeyPatch
+) -> None:
     twsapi, _, _ = tooling
     monkeypatch.setattr(twsapi.archive, "probe", lambda url: 404)
     monkeypatch.setattr(twsapi.archive, "fetch_published_versions", dict)
@@ -442,8 +471,8 @@ def test_status_without_check_only_reports(tooling, monkeypatch):
 
 
 def test_generate_protos_fetch_honours_the_archive_override(
-    tooling, tmp_path, monkeypatch
-):
+    tooling: Tooling, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A mirrored copy of the pinned archive builds when IBKR has pruned
     the original — and is still held to the pinned SHA256."""
     twsapi, meta_module, _ = tooling
@@ -462,8 +491,8 @@ def test_generate_protos_fetch_honours_the_archive_override(
 
 
 def test_generate_protos_fetch_rejects_an_override_with_other_bytes(
-    tooling, tmp_path, monkeypatch
-):
+    tooling: Tooling, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     twsapi, meta_module, _ = tooling
     generate = _load("generate_protos")
     mirror = tmp_path / "mirror.zip"
@@ -475,7 +504,9 @@ def test_generate_protos_fetch_rejects_an_override_with_other_bytes(
         generate._fetch_and_extract(meta)
 
 
-def test_generate_protos_fetches_the_pinned_installer(tooling, monkeypatch):
+def test_generate_protos_fetches_the_pinned_installer(
+    tooling: Tooling, monkeypatch: pytest.MonkeyPatch
+) -> None:
     twsapi, meta_module, _ = tooling
     generate = _load("generate_protos")
     data = _installer()
@@ -493,11 +524,13 @@ def test_generate_protos_fetches_the_pinned_installer(tooling, monkeypatch):
     assert generate._cache_is_valid(meta)
 
 
-def test_generate_protos_fetch_explains_a_pruned_archive(tooling, monkeypatch):
+def test_generate_protos_fetch_explains_a_pruned_archive(
+    tooling: Tooling, monkeypatch: pytest.MonkeyPatch
+) -> None:
     twsapi, meta_module, _ = tooling
     generate = _load("generate_protos")
 
-    def gone(_source):
+    def gone(_source: str) -> Never:
         raise twsapi.archive.ArchiveUnavailable("404 — IBKR no longer serves it")
 
     monkeypatch.setattr(generate.archive, "read", gone)

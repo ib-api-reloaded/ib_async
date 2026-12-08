@@ -15,7 +15,7 @@ class TkApp:
     Example of integrating with Tkinter.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.ib = IB().connect()
         self.root = tk.Tk()
         self.root.protocol("WM_DELETE_WINDOW", self._onDeleteWindow)
@@ -30,21 +30,21 @@ class TkApp:
         self.text.grid()
         self.loop = util.getLoop()
 
-    def onButtonClick(self):
+    def onButtonClick(self) -> None:
         contract = eval(self.entry.get())
         cds = self.ib.reqContractDetails(contract)
         self.text.delete(1.0, tk.END)
         self.text.insert(tk.END, str(cds))
 
-    def run(self):
+    def run(self) -> None:
         self._onTimeout()
         self.loop.run_forever()
 
-    def _onTimeout(self):
+    def _onTimeout(self) -> None:
         self.root.update()
         self.loop.call_later(0.03, self._onTimeout)
 
-    def _onDeleteWindow(self):
+    def _onDeleteWindow(self) -> None:
         self.loop.stop()
 
 

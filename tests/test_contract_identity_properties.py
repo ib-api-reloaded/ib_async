@@ -55,7 +55,7 @@ def identity(contract: ibi.Contract) -> int | None:
 
 @given(contract=contracts())
 @examples()
-def test_contract_equals_itself_and_recreation(contract):
+def test_contract_equals_itself_and_recreation(contract: ibi.Contract) -> None:
     assert contract == dataclasses.replace(contract)
     again = ibi.Contract.recreate(contract)
     assert again == contract and contract == again
@@ -66,7 +66,9 @@ def test_contract_equals_itself_and_recreation(contract):
 
 @given(a=contracts(), b=contracts())
 @examples()
-def test_equal_contracts_have_equal_hash_and_identity(a, b):
+def test_equal_contracts_have_equal_hash_and_identity(
+    a: ibi.Contract, b: ibi.Contract
+) -> None:
     if a == b:
         assert b == a
         assert a.isHashable() == b.isHashable()
@@ -77,7 +79,9 @@ def test_equal_contracts_have_equal_hash_and_identity(a, b):
 
 @given(contract=contracts(), other=symbols, conId=st.sampled_from([0, 10, 99]))
 @examples()
-def test_contract_identity_by_sec_type(contract, other, conId):
+def test_contract_identity_by_sec_type(
+    contract: ibi.Contract, other: str, conId: int
+) -> None:
     """Check which fields identify each kind of contract.
 
     A qualified contract is identified by its conId, so a different symbol
@@ -127,7 +131,9 @@ def test_a_bag_is_its_legs_in_the_order_given(data: st.DataObject) -> None:
 
 @given(contract=contracts())
 @examples()
-def test_market_data_identity_exists_only_for_hashable_contracts(contract):
+def test_market_data_identity_exists_only_for_hashable_contracts(
+    contract: ibi.Contract,
+) -> None:
     key = identity(contract)
     assert (key is None) == (not contract.isHashable())
     if key is not None:

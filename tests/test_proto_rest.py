@@ -97,11 +97,11 @@ from ib_async.contract import Contract
 # ---------------------------------------------------------------------------
 
 
-def test_next_valid_id_empty_proto_returns_zero():
+def test_next_valid_id_empty_proto_returns_zero() -> None:
     assert createNextValidIdOrderId(NextValidId_pb2.NextValidId()) == 0
 
 
-def test_next_valid_id_round_trip():
+def test_next_valid_id_round_trip() -> None:
     proto = NextValidId_pb2.NextValidId(orderId=42)
     assert createNextValidIdOrderId(proto) == 42
 
@@ -111,11 +111,11 @@ def test_next_valid_id_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_current_time_empty_proto_returns_zero():
+def test_current_time_empty_proto_returns_zero() -> None:
     assert createCurrentTimeSeconds(CurrentTime_pb2.CurrentTime()) == 0
 
 
-def test_current_time_round_trips_int64_full_range():
+def test_current_time_round_trips_int64_full_range() -> None:
     # Value beyond 2**31 — must come back unchanged through the int64 wire.
     big = 2**40 + 7
     proto = CurrentTime_pb2.CurrentTime()
@@ -126,7 +126,7 @@ def test_current_time_round_trips_int64_full_range():
     assert createCurrentTimeSeconds(parsed) == big
 
 
-def test_current_time_request_proto_serializes_empty_body():
+def test_current_time_request_proto_serializes_empty_body() -> None:
     raw = createCurrentTimeRequestProto().SerializeToString()
     # Empty body — single byte buffer at most (proto3 field tag + length zero
     # produce zero-length frames).
@@ -140,14 +140,14 @@ def test_current_time_request_proto_serializes_empty_body():
 # ---------------------------------------------------------------------------
 
 
-def test_current_time_in_millis_empty_proto_returns_zero():
+def test_current_time_in_millis_empty_proto_returns_zero() -> None:
     assert (
         createCurrentTimeInMillisMillis(CurrentTimeInMillis_pb2.CurrentTimeInMillis())
         == 0
     )
 
 
-def test_current_time_in_millis_round_trips_int64_full_range():
+def test_current_time_in_millis_round_trips_int64_full_range() -> None:
     # Realistic millisecond-precision Unix timestamp — well beyond 2**31.
     big = 1_700_000_000_000
     proto = CurrentTimeInMillis_pb2.CurrentTimeInMillis()
@@ -158,7 +158,7 @@ def test_current_time_in_millis_round_trips_int64_full_range():
     assert createCurrentTimeInMillisMillis(parsed) == big
 
 
-def test_current_time_in_millis_request_proto_serializes_empty_body():
+def test_current_time_in_millis_request_proto_serializes_empty_body() -> None:
     raw = createCurrentTimeInMillisRequestProto().SerializeToString()
     parsed = CurrentTimeInMillisRequest_pb2.CurrentTimeInMillisRequest()
     parsed.ParseFromString(raw)
@@ -170,20 +170,20 @@ def test_current_time_in_millis_request_proto_serializes_empty_body():
 # ---------------------------------------------------------------------------
 
 
-def test_user_info_empty_proto_returns_safe_defaults():
+def test_user_info_empty_proto_returns_safe_defaults() -> None:
     args = createUserInfoArgs(UserInfo_pb2.UserInfo())
     assert args.reqId == 0
     assert args.whiteBrandingId == ""
 
 
-def test_user_info_round_trip():
+def test_user_info_round_trip() -> None:
     proto = UserInfo_pb2.UserInfo(reqId=7, whiteBrandingId="brand-X")
     args = createUserInfoArgs(proto)
     assert args.reqId == 7
     assert args.whiteBrandingId == "brand-X"
 
 
-def test_user_info_request_proto_round_trip():
+def test_user_info_request_proto_round_trip() -> None:
     raw = createUserInfoRequestProto(reqId=11).SerializeToString()
     parsed = UserInfoRequest_pb2.UserInfoRequest()
     parsed.ParseFromString(raw)
@@ -195,14 +195,14 @@ def test_user_info_request_proto_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_soft_dollar_tier_empty_proto_returns_safe_defaults():
+def test_soft_dollar_tier_empty_proto_returns_safe_defaults() -> None:
     tier = createSoftDollarTier(SoftDollarTier_pb2.SoftDollarTier())
     assert tier.name == ""
     assert tier.val == ""
     assert tier.displayName == ""
 
 
-def test_soft_dollar_tier_value_field_maps_to_val_domain_field():
+def test_soft_dollar_tier_value_field_maps_to_val_domain_field() -> None:
     proto = SoftDollarTier_pb2.SoftDollarTier(
         name="tier-a", value="discount-1", displayName="Tier A"
     )
@@ -212,13 +212,13 @@ def test_soft_dollar_tier_value_field_maps_to_val_domain_field():
     assert tier.displayName == "Tier A"
 
 
-def test_soft_dollar_tiers_empty_repeated_returns_empty_list():
+def test_soft_dollar_tiers_empty_repeated_returns_empty_list() -> None:
     args = createSoftDollarTiersArgs(SoftDollarTiers_pb2.SoftDollarTiers())
     assert args.reqId == 0
     assert args.tiers == []
 
 
-def test_soft_dollar_tiers_multiple_entries_round_trip():
+def test_soft_dollar_tiers_multiple_entries_round_trip() -> None:
     proto = SoftDollarTiers_pb2.SoftDollarTiers(reqId=3)
     proto.softDollarTiers.add(name="a", value="va", displayName="A")
     proto.softDollarTiers.add(name="b", value="vb", displayName="B")
@@ -231,7 +231,7 @@ def test_soft_dollar_tiers_multiple_entries_round_trip():
     assert args.tiers[1].val == "vb"
 
 
-def test_soft_dollar_tiers_request_proto_round_trip():
+def test_soft_dollar_tiers_request_proto_round_trip() -> None:
     raw = createSoftDollarTiersRequestProto(reqId=5).SerializeToString()
     parsed = SoftDollarTiersRequest_pb2.SoftDollarTiersRequest()
     parsed.ParseFromString(raw)
@@ -243,20 +243,20 @@ def test_soft_dollar_tiers_request_proto_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_smart_component_empty_proto_returns_safe_defaults():
+def test_smart_component_empty_proto_returns_safe_defaults() -> None:
     comp = createSmartComponent(SmartComponent_pb2.SmartComponent())
     assert comp.bitNumber == 0
     assert comp.exchange == ""
     assert comp.exchangeLetter == ""
 
 
-def test_smart_components_empty_repeated_returns_empty_list():
+def test_smart_components_empty_repeated_returns_empty_list() -> None:
     args = createSmartComponentsArgs(SmartComponents_pb2.SmartComponents())
     assert args.reqId == 0
     assert args.components == []
 
 
-def test_smart_components_multiple_entries_round_trip():
+def test_smart_components_multiple_entries_round_trip() -> None:
     proto = SmartComponents_pb2.SmartComponents(reqId=2)
     proto.smartComponents.add(bitNumber=1, exchange="NYSE", exchangeLetter="N")
     proto.smartComponents.add(bitNumber=2, exchange="NASDAQ", exchangeLetter="Q")
@@ -268,7 +268,7 @@ def test_smart_components_multiple_entries_round_trip():
     assert args.components[1].exchangeLetter == "Q"
 
 
-def test_smart_components_request_proto_round_trip():
+def test_smart_components_request_proto_round_trip() -> None:
     raw = createSmartComponentsRequestProto(
         reqId=9, bboExchange="ARCA"
     ).SerializeToString()
@@ -283,19 +283,19 @@ def test_smart_components_request_proto_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_price_increment_empty_proto_returns_safe_defaults():
+def test_price_increment_empty_proto_returns_safe_defaults() -> None:
     inc = createPriceIncrement(PriceIncrement_pb2.PriceIncrement())
     assert inc.lowEdge == 0.0
     assert inc.increment == 0.0
 
 
-def test_market_rule_empty_repeated_returns_empty_list():
+def test_market_rule_empty_repeated_returns_empty_list() -> None:
     args = createMarketRuleArgs(MarketRule_pb2.MarketRule())
     assert args.marketRuleId == 0
     assert args.priceIncrements == []
 
 
-def test_market_rule_multiple_entries_round_trip():
+def test_market_rule_multiple_entries_round_trip() -> None:
     proto = MarketRule_pb2.MarketRule(marketRuleId=99)
     proto.priceIncrements.add(lowEdge=0.0, increment=0.01)
     proto.priceIncrements.add(lowEdge=1.0, increment=0.05)
@@ -308,7 +308,7 @@ def test_market_rule_multiple_entries_round_trip():
     assert args.priceIncrements[1].increment == 0.05
 
 
-def test_market_rule_request_proto_round_trip():
+def test_market_rule_request_proto_round_trip() -> None:
     raw = createMarketRuleRequestProto(marketRuleId=42).SerializeToString()
     parsed = MarketRuleRequest_pb2.MarketRuleRequest()
     parsed.ParseFromString(raw)
@@ -320,7 +320,7 @@ def test_market_rule_request_proto_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_sec_def_opt_parameter_empty_proto_returns_safe_defaults():
+def test_sec_def_opt_parameter_empty_proto_returns_safe_defaults() -> None:
     args = createSecDefOptParameterArgs(SecDefOptParameter_pb2.SecDefOptParameter())
     assert args.reqId == 0
     assert args.exchange == ""
@@ -331,7 +331,7 @@ def test_sec_def_opt_parameter_empty_proto_returns_safe_defaults():
     assert args.strikes == []
 
 
-def test_sec_def_opt_parameter_repeated_slots_round_trip():
+def test_sec_def_opt_parameter_repeated_slots_round_trip() -> None:
     proto = SecDefOptParameter_pb2.SecDefOptParameter(
         reqId=4,
         exchange="SMART",
@@ -354,7 +354,7 @@ def test_sec_def_opt_parameter_repeated_slots_round_trip():
     assert args.strikes == [140.0, 150.0, 160.0, 170.0]
 
 
-def test_sec_def_opt_parameter_end_empty_proto_returns_zero():
+def test_sec_def_opt_parameter_end_empty_proto_returns_zero() -> None:
     assert (
         createSecDefOptParameterEndReqId(
             SecDefOptParameterEnd_pb2.SecDefOptParameterEnd()
@@ -363,12 +363,12 @@ def test_sec_def_opt_parameter_end_empty_proto_returns_zero():
     )
 
 
-def test_sec_def_opt_parameter_end_round_trip():
+def test_sec_def_opt_parameter_end_round_trip() -> None:
     proto = SecDefOptParameterEnd_pb2.SecDefOptParameterEnd(reqId=8)
     assert createSecDefOptParameterEndReqId(proto) == 8
 
 
-def test_sec_def_opt_params_request_proto_round_trip():
+def test_sec_def_opt_params_request_proto_round_trip() -> None:
     raw = createSecDefOptParamsRequestProto(
         reqId=1,
         underlyingSymbol="AAPL",
@@ -389,13 +389,13 @@ def test_sec_def_opt_params_request_proto_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_symbol_samples_empty_repeated_returns_empty_list():
+def test_symbol_samples_empty_repeated_returns_empty_list() -> None:
     args = createSymbolSamplesArgs(SymbolSamples_pb2.SymbolSamples())
     assert args.reqId == 0
     assert args.contractDescriptions == []
 
 
-def test_symbol_samples_multiple_entries_round_trip():
+def test_symbol_samples_multiple_entries_round_trip() -> None:
     proto = SymbolSamples_pb2.SymbolSamples(reqId=12)
     desc1 = proto.contractDescriptions.add()
     desc1.contract.symbol = "AAPL"
@@ -413,7 +413,7 @@ def test_symbol_samples_multiple_entries_round_trip():
     assert args.contractDescriptions[1].contract.symbol == "MSFT"
 
 
-def test_matching_symbols_request_proto_round_trip():
+def test_matching_symbols_request_proto_round_trip() -> None:
     raw = createMatchingSymbolsRequestProto(reqId=20, pattern="APP").SerializeToString()
     parsed = MatchingSymbolsRequest_pb2.MatchingSymbolsRequest()
     parsed.ParseFromString(raw)
@@ -426,7 +426,7 @@ def test_matching_symbols_request_proto_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_start_api_request_proto_round_trip():
+def test_start_api_request_proto_round_trip() -> None:
     raw = createStartApiRequestProto(
         clientId=123, optionalCapabilities="cap-A"
     ).SerializeToString()
@@ -436,7 +436,7 @@ def test_start_api_request_proto_round_trip():
     assert parsed.optionalCapabilities == "cap-A"
 
 
-def test_start_api_request_proto_empty_optional_capabilities_omitted():
+def test_start_api_request_proto_empty_optional_capabilities_omitted() -> None:
     # ``optionalCapabilities`` is written only when non-empty. Setting an empty
     # string explicitly serializes as a present-but-empty field
     # (``HasField`` is True), which the TWS gateway rejects on the
@@ -449,7 +449,7 @@ def test_start_api_request_proto_empty_optional_capabilities_omitted():
     assert proto.SerializeToString() == b"\x08\x47"
 
 
-def test_set_server_log_level_request_proto_round_trip():
+def test_set_server_log_level_request_proto_round_trip() -> None:
     raw = createSetServerLogLevelRequestProto(logLevel=4).SerializeToString()
     parsed = SetServerLogLevelRequest_pb2.SetServerLogLevelRequest()
     parsed.ParseFromString(raw)
@@ -461,7 +461,7 @@ def test_set_server_log_level_request_proto_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_exercise_options_request_minimal_no_optional_trailing_fields():
+def test_exercise_options_request_minimal_no_optional_trailing_fields() -> None:
     contract = Contract(symbol="AAPL", secType="OPT", exchange="SMART")
     proto = createExerciseOptionsRequestProto(
         orderId=1,
@@ -490,7 +490,7 @@ def test_exercise_options_request_minimal_no_optional_trailing_fields():
     assert parsed.professionalCustomer is False
 
 
-def test_exercise_options_request_override_true_round_trip():
+def test_exercise_options_request_override_true_round_trip() -> None:
     # The bug we'd catch: a missing assignment + proto3 default would
     # silently swallow override=True from the caller.
     contract = Contract(symbol="SPY", secType="OPT", exchange="SMART")
@@ -508,7 +508,7 @@ def test_exercise_options_request_override_true_round_trip():
     assert parsed.override is True
 
 
-def test_exercise_options_request_professional_customer_true_round_trip():
+def test_exercise_options_request_professional_customer_true_round_trip() -> None:
     # Same risk for professionalCustomer — bool-True must survive
     # proto3 default-skipping.
     contract = Contract(symbol="QQQ", secType="OPT", exchange="SMART")
@@ -537,7 +537,7 @@ def test_exercise_options_request_professional_customer_true_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_calculate_implied_volatility_request_round_trip():
+def test_calculate_implied_volatility_request_round_trip() -> None:
     contract = Contract(symbol="AAPL", secType="OPT", exchange="SMART")
     raw = createCalculateImpliedVolatilityRequestProto(
         reqId=10, contract=contract, optionPrice=1.25, underPrice=200.0
@@ -552,7 +552,7 @@ def test_calculate_implied_volatility_request_round_trip():
     assert len(parsed.impliedVolatilityOptions) == 0
 
 
-def test_calculate_option_price_request_round_trip():
+def test_calculate_option_price_request_round_trip() -> None:
     contract = Contract(symbol="SPY", secType="OPT", exchange="SMART")
     raw = createCalculateOptionPriceRequestProto(
         reqId=11, contract=contract, volatility=0.30, underPrice=420.0
@@ -566,14 +566,14 @@ def test_calculate_option_price_request_round_trip():
     assert len(parsed.optionPriceOptions) == 0
 
 
-def test_cancel_calculate_implied_volatility_round_trip():
+def test_cancel_calculate_implied_volatility_round_trip() -> None:
     raw = createCancelCalculateImpliedVolatilityProto(reqId=10).SerializeToString()
     parsed = CancelCalculateImpliedVolatility_pb2.CancelCalculateImpliedVolatility()
     parsed.ParseFromString(raw)
     assert parsed.reqId == 10
 
 
-def test_cancel_calculate_option_price_round_trip():
+def test_cancel_calculate_option_price_round_trip() -> None:
     raw = createCancelCalculateOptionPriceProto(reqId=11).SerializeToString()
     parsed = CancelCalculateOptionPrice_pb2.CancelCalculateOptionPrice()
     parsed.ParseFromString(raw)
@@ -585,14 +585,14 @@ def test_cancel_calculate_option_price_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_config_request_proto_round_trip():
+def test_config_request_proto_round_trip() -> None:
     raw = createConfigRequestProto(reqId=42).SerializeToString()
     parsed = ConfigRequest_pb2.ConfigRequest()
     parsed.ParseFromString(raw)
     assert parsed.reqId == 42
 
 
-def test_update_config_request_proto_minimal_round_trip():
+def test_update_config_request_proto_minimal_round_trip() -> None:
     """Caller passes only ``reqId``; all composite sub-messages remain
     unset — older TWS builds without the corresponding schema fields
     must still parse the body cleanly."""
@@ -608,7 +608,7 @@ def test_update_config_request_proto_minimal_round_trip():
     assert not parsed.HasField("resetAPIOrderSequence")
 
 
-def test_update_config_request_proto_full_round_trip():
+def test_update_config_request_proto_full_round_trip() -> None:
     """Caller fills every composite sub-message; round-trip must
     preserve nested fields and the ``resetAPIOrderSequence`` opt-in
     bool (proto3 default-skipping would otherwise drop ``False``)."""

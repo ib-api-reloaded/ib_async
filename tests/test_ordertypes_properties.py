@@ -12,6 +12,7 @@ from __future__ import annotations
 import dataclasses
 import math
 from decimal import Decimal
+from typing import TypeAlias
 
 import pytest
 from hypothesis import given
@@ -22,18 +23,28 @@ from ib_async import Order, ordertypes
 from ib_async.order import (
     COMPETE_AGAINST_BEST_OFFSET_UP_TO_MID,
     ORDER_FIELD_TYPES,
+    OrderScalar,
+    OrderValue,
     finiteDecimal,
 )
 from ib_async.ordertypes import CATALOG, OrderTypeError, specsOf
 from ib_async.ordertypes.spec import (
     ACTIONS,
     Kind,
+    OrderTypeSpec,
     Param,
     checkedValue,
+    setFields,
     takesInfinity,
 )
 from ib_async.util import UNSET_DOUBLE
 from tests._property import examples
+
+# A value the tests draw for a field or a parameter: any of these types,
+# whether or not the field takes it.
+Drawn: TypeAlias = (
+    Decimal | float | int | bool | str | list[int] | list[Decimal] | bytes | None
+)
 
 numbers = st.one_of(
     st.integers(-(10**12), 10**12),
@@ -52,7 +63,7 @@ anything = st.one_of(
 FIELDS = sorted(ORDER_FIELD_TYPES)
 
 
-def holds(kind: type, field: str, value: object) -> bool:
+def holds(kind: OrderScalar, field: str, value: OrderValue) -> bool:
     """True if ``value`` is a valid value for a field of type ``kind``."""
     if kind is Decimal:
         if not isinstance(value, Decimal):
@@ -69,7 +80,7 @@ def holds(kind: type, field: str, value: object) -> bool:
 
 @given(field=st.sampled_from(FIELDS), value=anything)
 @examples()
-def test_checked_value_is_refused_or_stored(field, value):
+def test_checked_value_is_refused_or_stored(field: str, value: Drawn) -> None:
     try:
         checked = checkedValue("X", field, field, value, infinity=True)
     except OrderTypeError:
@@ -78,13 +89,14 @@ def test_checked_value_is_refused_or_stored(field, value):
         assert checked is None
         return
     assert holds(ORDER_FIELD_TYPES[field], field, checked), (field, value, checked)
-    order = Order(**{field: checked})
+    # The field is named at run time, so it is set by name.
+    order = setFields(Order(), {field: checked})
     assert getattr(order, field) == checked
 
 
 @given(value=anything)
 @examples()
-def test_finite_decimal_never_raises_and_is_finite_or_none(value):
+def test_finite_decimal_never_raises_and_is_finite_or_none(value: Drawn) -> None:
     result = finiteDecimal(value)
     assert result is None or (isinstance(result, Decimal) and result.is_finite())
     if type(value) is float and math.isfinite(value):
@@ -97,7 +109,7 @@ def test_finite_decimal_never_raises_and_is_finite_or_none(value):
 
 @given(kind=st.sampled_from(sorted(Kind)), value=anything)
 @examples()
-def test_tag_value_is_refused_or_encoded(kind, value):
+def test_tag_value_is_refused_or_encoded(kind: Kind, value: Drawn) -> None:
     if kind in (Kind.FIELD, Kind.LEG_PRICES):
         return
     param = Param("x", "algoParams", "doc", tag="x", kind=kind)
@@ -116,9 +128,10 @@ def test_tag_value_is_refused_or_encoded(kind, value):
         assert encoded == value
 
 
-def valueFor(param: Param, data: st.DataObject) -> object:
+def valueFor(param: Param, data: st.DataObject) -> Drawn:
     """Draw a value for ``param``, usually of its type, sometimes anything."""
     kind = ORDER_FIELD_TYPES.get(param.field)
+    good: st.SearchStrategy[Drawn]
     if param.kind is Kind.LEG_PRICES:
         good = st.lists(st.decimals(0, 100, places=2), min_size=1, max_size=3)
     elif param.kind is Kind.BOOL or kind is bool:
@@ -144,7 +157,9 @@ def valueFor(param: Param, data: st.DataObject) -> object:
     data=st.data(),
 )
 @examples()
-def test_constructor_refuses_arguments_or_builds_its_type(spec, action, quantity, data):
+def test_constructor_refuses_arguments_or_builds_its_type(
+    spec: OrderTypeSpec, action: str, quantity: Drawn, data: st.DataObject
+) -> None:
     values = {p.name: valueFor(p, data) for p in spec.params}
     constructor = getattr(ib_async, spec.className)
     try:
@@ -174,7 +189,9 @@ def test_constructor_refuses_arguments_or_builds_its_type(spec, action, quantity
     preserveParentId=st.booleans(),
 )
 @examples()
-def test_modified_order_is_refused_or_ready_to_send(changes, preserveParentId):
+def test_modified_order_is_refused_or_ready_to_send(
+    changes: dict[str, Drawn], preserveParentId: bool
+) -> None:
     live = Order(
         orderId=5,
         parentId=4,
@@ -202,7 +219,7 @@ def test_modified_order_is_refused_or_ready_to_send(changes, preserveParentId):
 
 
 @pytest.mark.parametrize("nan", [Decimal("sNaN"), Decimal("-sNaN")])
-def test_signaling_nan_is_refused(nan):
+def test_signaling_nan_is_refused(nan: Decimal) -> None:
     for field in ("lmtPrice", "discretionaryAmt", "minQty", "competeAgainstBestOffset"):
         with pytest.raises(OrderTypeError):
             checkedValue("X", field, field, nan, infinity=True)

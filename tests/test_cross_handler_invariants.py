@@ -28,13 +28,17 @@ import datetime
 import logging
 from decimal import Decimal
 
+import pytest
+
 import ib_async as ibi
 from ib_async._requests import ReqIdKey
 
 EXECUTION_TIME = datetime.datetime(2025, 1, 1, 9, 30, tzinfo=datetime.UTC)
 
 
-def _seedPlacedTrade(ib: ibi.IB, *, orderId: int, total: str = "100"):
+def _seedPlacedTrade(
+    ib: ibi.IB[None], *, orderId: int, total: str = "100"
+) -> tuple[ibi.Contract, ibi.Trade]:
     """Wire a placed-order Trade into the wrapper registries the way
     ``IB.placeOrder`` does, so the cross-handler tests below can replay
     the lifecycle without going through the network.
@@ -61,7 +65,7 @@ def _seedPlacedTrade(ib: ibi.IB, *, orderId: int, total: str = "100"):
 # ---------------------------------------------------------------------------
 
 
-def test_trade_filled_returns_decimal_zero_when_no_fills():
+def test_trade_filled_returns_decimal_zero_when_no_fills() -> None:
     """``Trade.filled()`` returns ``Decimal('0')`` (never ``None``) so
     user code can do arithmetic without nullable guards."""
     trade = ibi.Trade()
@@ -70,7 +74,7 @@ def test_trade_filled_returns_decimal_zero_when_no_fills():
     assert isinstance(result, Decimal)
 
 
-def test_trade_remaining_zero_when_total_quantity_unset():
+def test_trade_remaining_zero_when_total_quantity_unset() -> None:
     """``Trade.remaining()`` returns a definite ``Decimal('0')`` when
     ``order.totalQuantity`` is ``None`` — there's no honest non-zero
     answer without a known total."""
@@ -80,7 +84,7 @@ def test_trade_remaining_zero_when_total_quantity_unset():
     assert isinstance(trade.remaining(), Decimal)
 
 
-def test_trade_remaining_equals_total_when_no_fills():
+def test_trade_remaining_equals_total_when_no_fills() -> None:
     """Pre-fill state: ``filled()`` is 0, so ``remaining()`` mirrors
     ``order.totalQuantity`` exactly."""
     trade = ibi.Trade(order=ibi.Order(totalQuantity=Decimal(250)))
@@ -88,7 +92,7 @@ def test_trade_remaining_equals_total_when_no_fills():
     assert trade.remaining() == Decimal(250)
 
 
-def test_trade_filled_sums_partial_fills_to_total():
+def test_trade_filled_sums_partial_fills_to_total() -> None:
     """Multiple partial fills summing to ``totalQuantity`` give
     ``filled() == total`` and ``remaining() == 0``."""
     contract = ibi.Stock("AAPL")
@@ -107,7 +111,7 @@ def test_trade_filled_sums_partial_fills_to_total():
     assert trade.remaining() == Decimal(0)
 
 
-def test_trade_filled_skips_fills_with_none_shares():
+def test_trade_filled_skips_fills_with_none_shares() -> None:
     """Wire-unset ``execution.shares`` (``None``) is skipped in the sum
     so partial-fill totals stay honest. NaN would silently poison via
     ``trade.filled() != trade.filled()``.
@@ -140,7 +144,7 @@ def test_trade_filled_skips_fills_with_none_shares():
     assert not result.is_nan()  # NaN-poison guard
 
 
-def test_trade_filled_skips_leg_fills_for_bag_contract():
+def test_trade_filled_skips_leg_fills_for_bag_contract() -> None:
     """``Trade.filled()`` for a BAG (combo) trade counts only fills
     whose contract.secType is ``BAG``. Per-leg fills arrive separately
     and would double-count if summed.
@@ -166,7 +170,7 @@ def test_trade_filled_skips_leg_fills_for_bag_contract():
     assert trade.remaining() == Decimal(0)
 
 
-def test_trade_remaining_propagates_overfill_negative():
+def test_trade_remaining_propagates_overfill_negative() -> None:
     """Over-fill (rare, observable across cross-client races) is NOT
     floored to zero — ``remaining()`` returns a negative Decimal so user
     code can detect the inconsistency.
@@ -191,7 +195,7 @@ def test_trade_remaining_propagates_overfill_negative():
 # ---------------------------------------------------------------------------
 
 
-def test_orderStatus_idempotent_replay_does_not_double_emit():
+def test_orderStatus_idempotent_replay_does_not_double_emit() -> None:
     """A duplicate ``orderStatus`` callback (server retransmits a
     still-current state) must not re-fire ``filledEvent`` /
     ``cancelledEvent``.
@@ -219,7 +223,7 @@ def test_orderStatus_idempotent_replay_does_not_double_emit():
     assert seen == ["filled"]
 
 
-def test_orderStatus_status_transitions_emit_correct_terminal_event():
+def test_orderStatus_status_transitions_emit_correct_terminal_event() -> None:
     """Cancel transition fires ``cancelledEvent``; fill transition fires
     ``filledEvent``. Verify the wrapper picks the right one off the
     status string rather than emitting both or neither.
@@ -249,7 +253,9 @@ def test_orderStatus_status_transitions_emit_correct_terminal_event():
     assert trade.isDone()
 
 
-def test_orderStatus_unknown_orderId_logs_and_does_not_raise(caplog):
+def test_orderStatus_unknown_orderId_logs_and_does_not_raise(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """An ``orderStatus`` arriving for a key with no Trade is logged at
     error level rather than crashing — TWS occasionally re-broadcasts
     stale orders during a watchdog reconnect window.
@@ -272,7 +278,7 @@ def test_orderStatus_unknown_orderId_logs_and_does_not_raise(caplog):
     assert "No order found" in caplog.text
 
 
-def test_orderStatus_lastFillPrice_reflects_most_recent_not_aggregate():
+def test_orderStatus_lastFillPrice_reflects_most_recent_not_aggregate() -> None:
     """``OrderStatus.lastFillPrice`` is the most-recent fill price
     wire-delivered, never an aggregate. Two callbacks with different
     values land the second value, not a sum or average.
@@ -309,7 +315,7 @@ def test_orderStatus_lastFillPrice_reflects_most_recent_not_aggregate():
     assert trade.orderStatus.avgFillPrice == Decimal("100.5")
 
 
-def test_orderStatus_alone_progresses_state_no_openOrder_needed():
+def test_orderStatus_alone_progresses_state_no_openOrder_needed() -> None:
     """For status-only updates (TWS occasionally elides ``openOrder``
     for in-flight orders mid-session), ``orderStatus`` alone progresses
     the existing Trade — wrapper does NOT require a paired ``openOrder``
@@ -341,7 +347,7 @@ def test_orderStatus_alone_progresses_state_no_openOrder_needed():
 # ---------------------------------------------------------------------------
 
 
-def test_openOrder_order_and_serverOrder_are_distinct_instances():
+def test_openOrder_order_and_serverOrder_are_distinct_instances() -> None:
     """The new-trade path of ``openOrder`` must NOT alias
     ``trade.order`` with ``trade.serverOrder``. Until the next
     callback, a write to ``trade.order`` would also mutate the first
@@ -362,7 +368,7 @@ def test_openOrder_order_and_serverOrder_are_distinct_instances():
     assert trade.serverOrder.account == ""
 
 
-def test_permId_stable_across_repeated_openOrder_callbacks():
+def test_permId_stable_across_repeated_openOrder_callbacks() -> None:
     """``permId2Trade`` keeps its first binding via ``setdefault`` so
     repeated openOrder callbacks for the same permId do NOT replace
     the live mapping. Important during reconnect replays.
@@ -380,7 +386,7 @@ def test_permId_stable_across_repeated_openOrder_callbacks():
     assert ib.wrapper.permId2Trade[44] is trade
 
 
-def test_openOrder_then_orderStatus_arrives_consistent_state():
+def test_openOrder_then_orderStatus_arrives_consistent_state() -> None:
     """Server delivers ``openOrder`` then ``orderStatus`` (the normal
     case). Trade ends up Submitted with a known permId.
     """
@@ -423,7 +429,7 @@ def test_openOrder_then_orderStatus_arrives_consistent_state():
 # ---------------------------------------------------------------------------
 
 
-def test_execDetails_then_commissionReport_pairs_on_fill():
+def test_execDetails_then_commissionReport_pairs_on_fill() -> None:
     """Normal arrival order (exec, then commission). Commission lands
     on the existing fill, in place, and the paired event
     fires.
@@ -458,7 +464,7 @@ def test_execDetails_then_commissionReport_pairs_on_fill():
     assert len(seenComm) == 1
 
 
-def test_execDetails_without_commissionReport_keeps_default_empty():
+def test_execDetails_without_commissionReport_keeps_default_empty() -> None:
     """Exec-only flow: ``fill.commissionReport`` stays its default
     empty instance — never silently filled with an unrelated report.
     """
@@ -485,7 +491,7 @@ def test_execDetails_without_commissionReport_keeps_default_empty():
     assert cr.execId == ""
 
 
-def test_duplicate_execId_does_not_double_append_to_trade_fills():
+def test_duplicate_execId_does_not_double_append_to_trade_fills() -> None:
     """Two ``execDetails`` callbacks with the same execId (TWS
     retransmit during reconnect) must NOT double-append the fill.
     Wrapper gates on ``self.fills[execId]`` membership.
@@ -509,7 +515,7 @@ def test_duplicate_execId_does_not_double_append_to_trade_fills():
     assert len(trade.fills) == 1
 
 
-def test_historical_execution_and_commission_do_not_emit_live_events():
+def test_historical_execution_and_commission_do_not_emit_live_events() -> None:
     ib = ibi.IB()
     ib.wrapper.clientId = 0
     contract, trade = _seedPlacedTrade(ib, orderId=60)
@@ -547,7 +553,7 @@ def test_historical_execution_and_commission_do_not_emit_live_events():
     assert seen_commission == []
 
 
-def test_live_execution_is_emitted_once_when_history_arrives_first():
+def test_live_execution_is_emitted_once_when_history_arrives_first() -> None:
     ib = ibi.IB()
     ib.wrapper.clientId = 0
     contract, trade = _seedPlacedTrade(ib, orderId=61)
@@ -593,7 +599,7 @@ def test_live_execution_is_emitted_once_when_history_arrives_first():
 # ---------------------------------------------------------------------------
 
 
-def test_orderStatus_total_consistent_with_trade_filled_remaining():
+def test_orderStatus_total_consistent_with_trade_filled_remaining() -> None:
     """``OrderStatus.total`` (server-derived) and ``Trade.filled() +
     Trade.remaining()`` (locally-derived) describe the same quantity
     and should agree once both arrive.
@@ -639,7 +645,7 @@ def test_orderStatus_total_consistent_with_trade_filled_remaining():
 # ---------------------------------------------------------------------------
 
 
-def test_bracket_order_parent_child_transmit_and_parentId_wiring():
+def test_bracket_order_parent_child_transmit_and_parentId_wiring() -> None:
     """The ``BracketOrder`` shape: parent (transmit=False), takeProfit
     (transmit=False, parentId=parent.orderId), stopLoss (transmit=True,
     parentId=parent.orderId). The ``transmit=True`` on the LAST child
@@ -669,7 +675,7 @@ def test_bracket_order_parent_child_transmit_and_parentId_wiring():
     assert bracket.stopLoss.action == "SELL"
 
 
-def test_oca_group_ids_round_trip_on_each_order():
+def test_oca_group_ids_round_trip_on_each_order() -> None:
     """``IB.oneCancelsAll`` stamps every order in the list with the
     shared ocaGroup + ocaType (mutates in place). Wrapper relies on
     this for OCA to work server-side.
@@ -691,7 +697,7 @@ def test_oca_group_ids_round_trip_on_each_order():
 # ---------------------------------------------------------------------------
 
 
-def test_fills_aggregate_invariants_match_orderStatus_after_lifecycle():
+def test_fills_aggregate_invariants_match_orderStatus_after_lifecycle() -> None:
     """End-to-end multi-fill lifecycle: each fill via ``execDetails`` +
     paired ``commissionReport``; running server-side
     ``orderStatus.filled`` matches local ``Trade.filled()`` at every
@@ -755,7 +761,7 @@ def test_fills_aggregate_invariants_match_orderStatus_after_lifecycle():
     ] * len(fills)
 
 
-def test_a_bag_fill_keeps_the_legs_of_its_order():
+def test_a_bag_fill_keeps_the_legs_of_its_order() -> None:
     """A combo's execution contract has no legs; its fill takes the bag
     of the order it fills, legs and all."""
     ib = ibi.IB()

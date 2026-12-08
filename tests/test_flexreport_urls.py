@@ -15,7 +15,7 @@ def _response(xml: str) -> MagicMock:
     return resp
 
 
-def test_default_url_is_accepted(monkeypatch):
+def test_default_url_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("IB_FLEXREPORT_URL", raising=False)
     assert FlexReport().get_url() == FLEXREPORT_URL
 
@@ -24,13 +24,17 @@ def test_default_url_is_accepted(monkeypatch):
     "url",
     ["file://localhost/etc/passwd", "ftp://example.com/x", "not a url", "https://"],
 )
-def test_configured_url_must_be_http_with_a_host(monkeypatch, url):
+def test_configured_url_must_be_http_with_a_host(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
     monkeypatch.setenv("IB_FLEXREPORT_URL", url)
     with pytest.raises(FlexError, match="IB_FLEXREPORT_URL"):
         FlexReport().get_url()
 
 
-def test_server_supplied_statement_url_must_be_http(monkeypatch):
+def test_server_supplied_statement_url_must_be_http(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.delenv("IB_FLEXREPORT_URL", raising=False)
     first = _response(
         "<FlexStatementResponse><Status>Success</Status>"
@@ -45,7 +49,9 @@ def test_server_supplied_statement_url_must_be_http(monkeypatch):
     assert opened.call_count == 1  # the file:// URL is never opened
 
 
-def test_success_response_without_reference_code_is_an_error(monkeypatch):
+def test_success_response_without_reference_code_is_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.delenv("IB_FLEXREPORT_URL", raising=False)
     first = _response(
         "<FlexStatementResponse><Status>Success</Status>"

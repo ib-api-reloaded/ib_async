@@ -10,6 +10,7 @@ from hypothesis import strategies as st
 import ib_async as ibi
 from ib_async._pb import Order_pb2
 from ib_async.order import ORDER_FIELD_TYPES, Order, OrderScalar
+from ib_async.ordertypes.spec import setFields
 
 codes = st.text(
     alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ", min_size=1, max_size=6
@@ -52,7 +53,8 @@ def orders(draw: st.DrawFn) -> Order:
     """An Order with a random selection of its scalar fields set."""
     chosen = draw(st.lists(st.sampled_from(SCALAR_FIELDS), max_size=12, unique=True))
     values = {name: draw(orderField(name, ORDER_FIELD_TYPES[name])) for name in chosen}
-    return Order(orderId=draw(st.integers(1, 10**6)), **values)
+    # setFields sets fields named at run time, as Order(**values) would.
+    return setFields(Order(orderId=draw(st.integers(1, 10**6))), values)
 
 
 @st.composite

@@ -73,7 +73,7 @@ from ib_async.ordertypes import LimitOrder, MarketOrder
 # ---------------------------------------------------------------------------
 
 
-def test_clientId_round_trip_regression():
+def test_clientId_round_trip_regression() -> None:
     """Guards the upstream-PR bug where ``createOrderProto`` had
     ``order.clientId = order.clientId`` (target self-assign) instead
     of writing the source value into the proto. If this test fails,
@@ -86,7 +86,7 @@ def test_clientId_round_trip_regression():
     assert decoded.clientId == 42
 
 
-def test_clientId_zero_is_a_valid_value_not_unset():
+def test_clientId_zero_is_a_valid_value_not_unset() -> None:
     # IBKR treats clientId=0 as a real client id (the master client).
     # The converter must write zero through, not skip it.
     order = Order(orderId=1, clientId=0, action="BUY")
@@ -100,7 +100,7 @@ def test_clientId_zero_is_a_valid_value_not_unset():
 # ---------------------------------------------------------------------------
 
 
-def test_create_order_handles_completely_empty_proto():
+def test_create_order_handles_completely_empty_proto() -> None:
     proto = Order_pb2.Order()
     order = createOrder(proto)
     # Decimal-typed numeric fields are ``None`` so ``if order.lmtPrice:``
@@ -112,21 +112,21 @@ def test_create_order_handles_completely_empty_proto():
     assert not order.totalQuantity
 
 
-def test_create_order_total_quantity_string_to_decimal():
+def test_create_order_total_quantity_string_to_decimal() -> None:
     proto = Order_pb2.Order()
     proto.totalQuantity = "100.5"  # fractional-share order
     order = createOrder(proto)
     assert order.totalQuantity == Decimal("100.5")
 
 
-def test_create_order_total_quantity_garbage_lands_as_none():
+def test_create_order_total_quantity_garbage_lands_as_none() -> None:
     proto = Order_pb2.Order()
     proto.totalQuantity = "not-a-number"
     order = createOrder(proto)
     assert order.totalQuantity is None
 
 
-def test_create_order_lmt_price_double_to_decimal_via_string():
+def test_create_order_lmt_price_double_to_decimal_via_string() -> None:
     # Wire is ``double``; coercing via str avoids binary-float
     # imprecision contaminating user-set fractional prices.
     proto = Order_pb2.Order()
@@ -135,7 +135,7 @@ def test_create_order_lmt_price_double_to_decimal_via_string():
     assert order.lmtPrice == Decimal("100.5")
 
 
-def test_create_order_round_trip_all_primary_fields():
+def test_create_order_round_trip_all_primary_fields() -> None:
     src = Order(
         orderId=7,
         clientId=11,
@@ -172,7 +172,7 @@ def test_create_order_round_trip_all_primary_fields():
     assert decoded.hidden is True
 
 
-def test_create_order_proto_skips_unset_decimal_fields():
+def test_create_order_proto_skips_unset_decimal_fields() -> None:
     # ``None`` totalQuantity stays unset on the proto so server
     # "field not set" semantics distinguish from "field set to default".
     order = Order(orderId=1, clientId=0, action="BUY")
@@ -183,7 +183,7 @@ def test_create_order_proto_skips_unset_decimal_fields():
     assert not proto.HasField("auxPrice")
 
 
-def test_create_order_proto_writes_decimal_quantity_via_canonical_string():
+def test_create_order_proto_writes_decimal_quantity_via_canonical_string() -> None:
     # Decimal('100') round-trips as "100" not "100.0" — IBKR's wire
     # convention is the unsuffixed form for whole numbers.
     order = Order(orderId=1, clientId=0, totalQuantity=Decimal(100))
@@ -191,7 +191,9 @@ def test_create_order_proto_writes_decimal_quantity_via_canonical_string():
     assert proto.totalQuantity == "100"
 
 
-def test_create_order_proto_coerces_none_plain_int_fields_to_dataclass_default():
+def test_create_order_proto_coerces_none_plain_int_fields_to_dataclass_default() -> (
+    None
+):
     # Live regression: icli's whatIf-preview path stamps
     # ``parentId = None`` on a fresh-copy Order to suppress the parent
     # link. The converter used to skip the field entirely, leaving
@@ -220,7 +222,7 @@ def test_create_order_proto_coerces_none_plain_int_fields_to_dataclass_default()
     assert proto.HasField("exemptCode") and proto.exemptCode == -1
 
 
-def test_create_order_proto_conditions_include_overnight_is_truthy_gated():
+def test_create_order_proto_conditions_include_overnight_is_truthy_gated() -> None:
     """Written only when truthy: the default stays off the wire, so
     orders that never set it encode exactly as before the field existed."""
     order = LimitOrder("BUY", 1, 10)
@@ -232,7 +234,7 @@ def test_create_order_proto_conditions_include_overnight_is_truthy_gated():
     assert proto.conditionsIncludeOvernight is True
 
 
-def test_limit_order_constructor_coerces_user_floats_to_decimal():
+def test_limit_order_constructor_coerces_user_floats_to_decimal() -> None:
     # User-friendly ``LimitOrder("BUY", 100, 50.5)`` round-trips through
     # ``finiteDecimal`` so the wire-side gets a clean Decimal even though
     # the user passed floats.
@@ -242,7 +244,7 @@ def test_limit_order_constructor_coerces_user_floats_to_decimal():
     assert order.lmtPrice == Decimal("50.5")
 
 
-def test_market_order_does_not_coerce_unset_fields_to_zero():
+def test_market_order_does_not_coerce_unset_fields_to_zero() -> None:
     # MarketOrder doesn't take a price. lmtPrice / auxPrice should stay
     # ``None`` so user code's ``if order.lmtPrice:`` correctly skips.
     order = MarketOrder("BUY", 100)
@@ -262,7 +264,7 @@ def test_market_order_does_not_coerce_unset_fields_to_zero():
 # ---------------------------------------------------------------------------
 
 
-def test_transmit_round_trips_true_correctly():
+def test_transmit_round_trips_true_correctly() -> None:
     """Critical safety: ``order.transmit=True`` (the domain default) must
     cause ``proto.transmit=True`` so the server actually transmits the
     order. proto3 default-False on absent transmit would leave every
@@ -274,7 +276,7 @@ def test_transmit_round_trips_true_correctly():
     assert proto.HasField("transmit")
 
 
-def test_transmit_explicit_false_round_trips():
+def test_transmit_explicit_false_round_trips() -> None:
     """User explicitly setting transmit=False must round-trip too —
     this is how staged-order workflows work in some clients. proto3
     default-False on absent transmit also reads as not-transmitted on
@@ -285,7 +287,7 @@ def test_transmit_explicit_false_round_trips():
     assert proto.transmit is False
 
 
-def test_whatIf_round_trips_when_set():
+def test_whatIf_round_trips_when_set() -> None:
     order = LimitOrder("BUY", 100, 50.5)
     order.whatIf = True
     proto = createOrderProto(order)
@@ -293,7 +295,7 @@ def test_whatIf_round_trips_when_set():
     assert proto.whatIf is True
 
 
-def test_whatIf_unset_stays_off_the_wire():
+def test_whatIf_unset_stays_off_the_wire() -> None:
     # Default ``whatIf=False`` must NOT be written — the server reads
     # absence as "real order, not a what-if margin check".
     order = LimitOrder("BUY", 100, 50.5)
@@ -301,7 +303,7 @@ def test_whatIf_unset_stays_off_the_wire():
     assert not proto.HasField("whatIf")
 
 
-def test_algo_strategy_and_params_round_trip():
+def test_algo_strategy_and_params_round_trip() -> None:
 
     order = LimitOrder("BUY", 100, 50.5)
     order.algoStrategy = "Adaptive"
@@ -315,15 +317,15 @@ def test_algo_strategy_and_params_round_trip():
     assert dict(proto.algoParams) == {"adaptivePriority": "Normal"}
 
 
-def test_cashQty_round_trips():
+def test_cashQty_round_trips() -> None:
     order = LimitOrder("BUY", 100, 50.5)
-    order.cashQty = 5000.0
+    order.cashQty = Decimal("5000.0")
     proto = createOrderProto(order)
     assert proto.HasField("cashQty")
     assert proto.cashQty == 5000.0
 
 
-def test_cashQty_unset_sentinel_stays_off_the_wire():
+def test_cashQty_unset_sentinel_stays_off_the_wire() -> None:
     # Default is UNSET_DOUBLE; must NOT be written or the server sees
     # a garbage giant cash amount.
     order = LimitOrder("BUY", 100, 50.5)
@@ -331,7 +333,7 @@ def test_cashQty_unset_sentinel_stays_off_the_wire():
     assert not proto.HasField("cashQty")
 
 
-def test_manualOrderTime_round_trips():
+def test_manualOrderTime_round_trips() -> None:
     order = LimitOrder("BUY", 100, 50.5)
     order.manualOrderTime = "20300101 09:30:00"
     proto = createOrderProto(order)
@@ -339,7 +341,7 @@ def test_manualOrderTime_round_trips():
     assert proto.manualOrderTime == "20300101 09:30:00"
 
 
-def test_triggerPrice_round_trips_via_decimal():
+def test_triggerPrice_round_trips_via_decimal() -> None:
     order = LimitOrder("BUY", 100, 50.5)
     order.triggerPrice = Decimal("49.50")
     proto = createOrderProto(order)
@@ -347,7 +349,7 @@ def test_triggerPrice_round_trips_via_decimal():
     assert proto.triggerPrice == 49.5
 
 
-def test_adjustedStopPrice_round_trips_via_decimal():
+def test_adjustedStopPrice_round_trips_via_decimal() -> None:
     order = LimitOrder("BUY", 100, 50.5)
     order.adjustedStopPrice = Decimal("48.25")
     proto = createOrderProto(order)
@@ -355,7 +357,7 @@ def test_adjustedStopPrice_round_trips_via_decimal():
     assert proto.adjustedStopPrice == 48.25
 
 
-def test_lmtPriceOffset_round_trips_via_decimal():
+def test_lmtPriceOffset_round_trips_via_decimal() -> None:
     order = LimitOrder("BUY", 100, 50.5)
     order.lmtPriceOffset = Decimal("0.05")
     proto = createOrderProto(order)
@@ -363,9 +365,9 @@ def test_lmtPriceOffset_round_trips_via_decimal():
     assert proto.lmtPriceOffset == 0.05
 
 
-def test_volatility_round_trips():
+def test_volatility_round_trips() -> None:
     order = LimitOrder("BUY", 100, 50.5)
-    order.volatility = 0.25
+    order.volatility = Decimal("0.25")
     order.volatilityType = 1
     proto = createOrderProto(order)
     assert proto.HasField("volatility")
@@ -374,7 +376,7 @@ def test_volatility_round_trips():
     assert proto.volatilityType == 1
 
 
-def test_minQty_unset_sentinel_stays_off_the_wire():
+def test_minQty_unset_sentinel_stays_off_the_wire() -> None:
     """Domain ``minQty`` defaults to ``UNSET_INTEGER`` — a previously
     truthy-guard would write the sentinel value (~2.1B) to the wire."""
     order = LimitOrder("BUY", 100, 50.5)
@@ -382,7 +384,7 @@ def test_minQty_unset_sentinel_stays_off_the_wire():
     assert not proto.HasField("minQty")
 
 
-def test_minQty_real_value_round_trips():
+def test_minQty_real_value_round_trips() -> None:
     order = LimitOrder("BUY", 100, 50.5)
     order.minQty = 50
     proto = createOrderProto(order)
@@ -395,7 +397,7 @@ def test_minQty_real_value_round_trips():
 # ---------------------------------------------------------------------------
 
 
-def test_create_order_status_handles_empty_proto():
+def test_create_order_status_handles_empty_proto() -> None:
     proto = OrderStatus_pb2.OrderStatus()
     status = createOrderStatus(proto)
     assert status.filled is None
@@ -405,7 +407,7 @@ def test_create_order_status_handles_empty_proto():
     assert not status.avgFillPrice
 
 
-def test_create_order_status_round_trip():
+def test_create_order_status_round_trip() -> None:
     proto = OrderStatus_pb2.OrderStatus()
     proto.orderId = 1
     proto.status = "Filled"
@@ -426,7 +428,7 @@ def test_create_order_status_round_trip():
     assert status.clientId == 42
 
 
-def test_order_status_total_property_handles_none_safely():
+def test_order_status_total_property_handles_none_safely() -> None:
     # The historic helper ``total = filled + remaining`` would raise on
     # mixed-with-None operands; the new property returns ``None``.
     proto = OrderStatus_pb2.OrderStatus()
@@ -436,7 +438,7 @@ def test_order_status_total_property_handles_none_safely():
     assert status.total is None
 
 
-def test_order_status_total_property_sums_when_both_set():
+def test_order_status_total_property_sums_when_both_set() -> None:
     proto = OrderStatus_pb2.OrderStatus()
     proto.filled = "30"
     proto.remaining = "70"
@@ -450,7 +452,7 @@ def test_order_status_total_property_sums_when_both_set():
 
 
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")
-def test_create_order_state_renames_commission_and_fees_to_commission():
+def test_create_order_state_renames_commission_and_fees_to_commission() -> None:
     proto = OrderState_pb2.OrderState()
     proto.status = "PreSubmitted"
     proto.commissionAndFees = 1.25
@@ -461,13 +463,13 @@ def test_create_order_state_renames_commission_and_fees_to_commission():
     assert state.commissionCurrency == "USD"
 
 
-def test_create_order_state_handles_empty_proto():
+def test_create_order_state_handles_empty_proto() -> None:
     proto = OrderState_pb2.OrderState()
     state = createOrderState(proto)
     assert state.status == ""
 
 
-def test_create_order_state_reads_outside_rth_margins():
+def test_create_order_state_reads_outside_rth_margins() -> None:
     proto = OrderState_pb2.OrderState()
     proto.initMarginBeforeOutsideRTH = 100.5
     proto.maintMarginAfterOutsideRTH = 200.75
@@ -480,7 +482,7 @@ def test_create_order_state_reads_outside_rth_margins():
     assert state.marginCurrency == "USD"
 
 
-def test_create_order_state_reads_what_if_diagnostic_fields():
+def test_create_order_state_reads_what_if_diagnostic_fields() -> None:
     """``suggestedSize`` + ``rejectReason`` show up on what-if responses."""
     proto = OrderState_pb2.OrderState()
     proto.suggestedSize = "50"
@@ -490,7 +492,7 @@ def test_create_order_state_reads_what_if_diagnostic_fields():
     assert state.rejectReason == "Insufficient margin"
 
 
-def test_create_order_state_reads_order_allocations():
+def test_create_order_state_reads_order_allocations() -> None:
     """FA / model orders deliver per-account allocation snapshots."""
     proto = OrderState_pb2.OrderState()
     a1 = proto.orderAllocations.add()
@@ -521,7 +523,7 @@ def test_create_order_state_reads_order_allocations():
 # ---------------------------------------------------------------------------
 
 
-def test_create_execution_handles_empty_proto():
+def test_create_execution_handles_empty_proto() -> None:
     proto = Execution_pb2.Execution()
     ex = createExecution(proto)
     assert ex.shares is None
@@ -531,7 +533,7 @@ def test_create_execution_handles_empty_proto():
     assert not ex.price
 
 
-def test_create_execution_round_trip():
+def test_create_execution_round_trip() -> None:
     proto = Execution_pb2.Execution()
     proto.execId = "exec-1"
     proto.shares = "100"
@@ -556,14 +558,14 @@ def test_create_execution_round_trip():
     assert ex.pendingPriceRevision is True
 
 
-def test_create_execution_garbage_decimal_lands_as_none():
+def test_create_execution_garbage_decimal_lands_as_none() -> None:
     proto = Execution_pb2.Execution()
     proto.shares = "not-a-number"  # malformed wire data
     ex = createExecution(proto)
     assert ex.shares is None
 
 
-def test_create_execution_reads_submitter_and_opt_exercise_type():
+def test_create_execution_reads_submitter_and_opt_exercise_type() -> None:
     """v3.0 wire fields ``submitter`` (str) and
     ``optExerciseOrLapseType`` (int) flow through to user code.
     """
@@ -582,7 +584,7 @@ def test_create_execution_reads_submitter_and_opt_exercise_type():
 
 
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")
-def test_create_commission_report_renames_fields():
+def test_create_commission_report_renames_fields() -> None:
     proto = CommissionAndFeesReport_pb2.CommissionAndFeesReport()
     proto.execId = "exec-1"
     proto.commissionAndFees = 1.25
@@ -599,7 +601,7 @@ def test_create_commission_report_renames_fields():
     assert report.yieldRedemptionDate == 20300101
 
 
-def test_create_commission_report_unparseable_redemption_date_safe():
+def test_create_commission_report_unparseable_redemption_date_safe() -> None:
     # If TWS ever sends a malformed yieldRedemptionDate, the converter
     # must not raise — we'd lose the entire commission report.
     proto = CommissionAndFeesReport_pb2.CommissionAndFeesReport()
@@ -611,7 +613,7 @@ def test_create_commission_report_unparseable_redemption_date_safe():
     assert report.commissionAndFees == Decimal("1.25")
 
 
-def test_create_commission_report_handles_empty_proto():
+def test_create_commission_report_handles_empty_proto() -> None:
     proto = CommissionAndFeesReport_pb2.CommissionAndFeesReport()
     report = createCommissionReport(proto)
     assert report.commissionAndFees is None
@@ -624,7 +626,7 @@ def test_create_commission_report_handles_empty_proto():
 # ---------------------------------------------------------------------------
 
 
-def test_place_order_request_round_trip_carries_clientId():
+def test_place_order_request_round_trip_carries_clientId() -> None:
     """End-to-end clientId regression: build a complete
     PlaceOrderRequest with a non-zero clientId and assert the wire
     bytes carry it. This exercises the full encoder chain."""
@@ -644,7 +646,7 @@ def test_place_order_request_round_trip_carries_clientId():
     assert decoded.order.lmtPrice == 50.5
 
 
-def test_open_order_envelope_decodes_all_three_inner_messages():
+def test_open_order_envelope_decodes_all_three_inner_messages() -> None:
     proto = OpenOrder_pb2.OpenOrder()
     proto.orderId = 1
     proto.contract.symbol = "AAPL"
@@ -661,7 +663,7 @@ def test_open_order_envelope_decodes_all_three_inner_messages():
     assert state.status == "Submitted"
 
 
-def test_open_order_envelope_handles_missing_inner_messages():
+def test_open_order_envelope_handles_missing_inner_messages() -> None:
     # If TWS sends a partial OpenOrder (only orderId), the decoder
     # must still produce a usable shape with default-constructed
     # contract / order / state — never raise.
@@ -674,7 +676,7 @@ def test_open_order_envelope_handles_missing_inner_messages():
     assert state.status == ""
 
 
-def test_cancel_order_request_carries_manual_cancel_time():
+def test_cancel_order_request_carries_manual_cancel_time() -> None:
     proto = createCancelOrderRequestProto(
         orderId=42, manualOrderCancelTime="20300101 09:30:00"
     )
@@ -682,7 +684,7 @@ def test_cancel_order_request_carries_manual_cancel_time():
     assert proto.orderCancel.manualOrderCancelTime == "20300101 09:30:00"
 
 
-def test_cancel_order_request_skips_unset_optional_fields():
+def test_cancel_order_request_skips_unset_optional_fields() -> None:
     proto = createCancelOrderRequestProto(orderId=42)
     assert proto.orderId == 42
     # Empty optionals stay unset on the wire.
@@ -690,7 +692,7 @@ def test_cancel_order_request_skips_unset_optional_fields():
     assert not proto.orderCancel.HasField("extOperator")
 
 
-def test_cancels_carry_the_cme_tagging_fields():
+def test_cancels_carry_the_cme_tagging_fields() -> None:
     cancel = createCancelOrderRequestProto(
         orderId=42, extOperator="EXT-7", manualOrderIndicator=1
     )
@@ -719,7 +721,7 @@ def test_cancels_carry_the_cme_tagging_fields():
 # ---------------------------------------------------------------------------
 
 
-def test_every_scalar_order_field_has_a_wire_field():
+def test_every_scalar_order_field_has_a_wire_field() -> None:
     """Every scalar Order field is a field of IBKR's Order proto or of the
     AttachedOrders proto sent beside it. A field in neither could never
     reach TWS."""
@@ -731,7 +733,7 @@ def test_every_scalar_order_field_has_a_wire_field():
     assert not missing, missing
 
 
-def test_create_order_reads_every_order_field():
+def test_create_order_reads_every_order_field() -> None:
     """Every wire field on the Order proto (that maps to a real domain
     attribute) MUST round-trip here. If this test fails because a
     field landed unread, the converter is silently losing wire state —
@@ -1032,7 +1034,7 @@ def test_create_order_reads_every_order_field():
     assert order.activeStopTime == "20300101 16:00:00 US/Eastern"
 
 
-def test_create_order_minimal_proto_leaves_unset_fields_at_defaults():
+def test_create_order_minimal_proto_leaves_unset_fields_at_defaults() -> None:
     """A proto with ONLY commonly-set fields produces an Order whose
     other fields stay at the dataclass defaults — ``None`` for
     ``Decimal | None``, ``False``/``0``/``""`` for primitives,
@@ -1083,7 +1085,7 @@ def test_create_order_minimal_proto_leaves_unset_fields_at_defaults():
     assert not order.softDollarTier
 
 
-def test_create_order_combo_legs_sourced_from_contract_proto():
+def test_create_order_combo_legs_sourced_from_contract_proto() -> None:
     """``orderComboLegs`` per-leg prices live on the CONTRACT proto, not
     the order proto. ``createOrder`` must read them from the contract
     proto when supplied."""
@@ -1101,7 +1103,7 @@ def test_create_order_combo_legs_sourced_from_contract_proto():
     assert order.orderComboLegs[0].price == 1.25
 
 
-def test_create_order_combo_legs_default_empty_when_no_contract_proto():
+def test_create_order_combo_legs_default_empty_when_no_contract_proto() -> None:
     """Without a contract proto, ``orderComboLegs`` stays at its
     dataclass default empty list — the order proto alone does NOT
     carry per-leg prices."""
@@ -1111,7 +1113,7 @@ def test_create_order_combo_legs_default_empty_when_no_contract_proto():
     assert order.orderComboLegs == []
 
 
-def test_open_order_envelope_propagates_combo_legs_to_order():
+def test_open_order_envelope_propagates_combo_legs_to_order() -> None:
     """End-to-end: an OpenOrder envelope with combo legs on its
     contract message must surface those legs on the decoded
     ``Order.orderComboLegs``."""
@@ -1129,7 +1131,7 @@ def test_open_order_envelope_propagates_combo_legs_to_order():
     assert order.orderComboLegs[0].price == 2.5
 
 
-def test_create_order_conditions_decode_each_subclass():
+def test_create_order_conditions_decode_each_subclass() -> None:
     """Each OrderCondition subclass (price/time/margin/exec/volume/pct)
     must round-trip the subclass-specific fields. Decoding dispatches
     on the wire ``type``."""
@@ -1213,7 +1215,7 @@ def test_create_order_conditions_decode_each_subclass():
 # ---------------------------------------------------------------------------
 
 
-def test_attached_orders_round_trip_through_place_order_request():
+def test_attached_orders_round_trip_through_place_order_request() -> None:
     order = LimitOrder(
         "BUY",
         100,
@@ -1235,7 +1237,7 @@ def test_attached_orders_round_trip_through_place_order_request():
     assert ao.ptOrderType == "LMT"
 
 
-def test_attached_orders_unset_fields_stay_unset_on_wire():
+def test_attached_orders_unset_fields_stay_unset_on_wire() -> None:
     order = LimitOrder("BUY", 100, 50.0)
     proto = createPlaceOrderRequestProto(7, Stock("AAPL", "SMART", "USD"), order)
     ao = proto.attachedOrders
@@ -1247,7 +1249,7 @@ def test_attached_orders_unset_fields_stay_unset_on_wire():
     assert not ao.HasField("ptOrderType")
 
 
-def test_attached_orders_pb_message_round_trips_independently():
+def test_attached_orders_pb_message_round_trips_independently() -> None:
     proto = AttachedOrders_pb2.AttachedOrders()
     proto.slOrderId = 5
     proto.slOrderType = "STP"
@@ -1266,13 +1268,13 @@ def test_attached_orders_pb_message_round_trips_independently():
 # ---------------------------------------------------------------------------
 
 
-def test_execution_filter_carries_last_n_days_and_specific_dates():
+def test_execution_filter_carries_last_n_days_and_specific_dates() -> None:
     f = ExecutionFilter(lastNDays=5, specificDates=[20260101, 20260102])
     assert f.lastNDays == 5
     assert f.specificDates == [20260101, 20260102]
 
 
-def test_execution_filter_proto_round_trips_last_n_days_and_specific_dates():
+def test_execution_filter_proto_round_trips_last_n_days_and_specific_dates() -> None:
     f = ExecutionFilter(lastNDays=7, specificDates=[20260301, 20260302])
     proto = createExecutionFilterProto(f)
     raw = proto.SerializeToString()
@@ -1282,7 +1284,7 @@ def test_execution_filter_proto_round_trips_last_n_days_and_specific_dates():
     assert list(parsed.specificDates) == [20260301, 20260302]
 
 
-def test_execution_filter_proto_skips_unset_last_n_days():
+def test_execution_filter_proto_skips_unset_last_n_days() -> None:
     f = ExecutionFilter()
     proto = createExecutionFilterProto(f)
     # UNSET_INTEGER must NOT write through — otherwise the server
@@ -1291,7 +1293,7 @@ def test_execution_filter_proto_skips_unset_last_n_days():
     assert len(proto.specificDates) == 0
 
 
-def test_execution_request_proto_carries_filter_with_new_fields():
+def test_execution_request_proto_carries_filter_with_new_fields() -> None:
     f = ExecutionFilter(clientId=3, lastNDays=2, specificDates=[20260101])
     proto = createExecutionRequestProto(99, f)
     raw = proto.SerializeToString()
@@ -1303,14 +1305,14 @@ def test_execution_request_proto_carries_filter_with_new_fields():
     assert list(parsed.executionFilter.specificDates) == [20260101]
 
 
-def test_compete_up_to_mid_round_trips_through_proto():
-    order = Order(orderType="PEG BEST", competeAgainstBestOffset=math.inf)
+def test_compete_up_to_mid_round_trips_through_proto() -> None:
+    order = Order(orderType="PEG BEST", competeAgainstBestOffset=Decimal("Infinity"))
     proto = createOrderProto(order)
     assert proto.competeAgainstBestOffset == math.inf
     assert createOrder(proto).competeAgainstBestOffset == Decimal("Infinity")
 
 
-def test_the_unset_double_decodes_as_unset_for_compete_against_best_offset():
+def test_the_unset_double_decodes_as_unset_for_compete_against_best_offset() -> None:
     """As for the mid offsets beside it."""
     proto = Order_pb2.Order(
         competeAgainstBestOffset=sys.float_info.max, midOffsetAtWhole=sys.float_info.max

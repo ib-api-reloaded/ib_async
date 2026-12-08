@@ -90,7 +90,7 @@ def _place_bracket() -> list[PlaceOrderRequest_pb2.PlaceOrderRequest]:
     return decoded
 
 
-def test_bracket_frames_leave_in_parent_then_child_order():
+def test_bracket_frames_leave_in_parent_then_child_order() -> None:
     """The parent's frame must hit the socket before the child's; an
     inverted bracket makes the server reject the child for referencing
     an unknown parent.
@@ -100,7 +100,7 @@ def test_bracket_frames_leave_in_parent_then_child_order():
     assert child_proto.orderId == _CHILD_ID
 
 
-def test_parent_envelope_and_order_carry_the_order_id():
+def test_parent_envelope_and_order_carry_the_order_id() -> None:
     """``orderId`` is the identity the child's ``parentId`` resolves
     against; it must ride the envelope."""
     parent_proto, _ = _place_bracket()
@@ -108,7 +108,7 @@ def test_parent_envelope_and_order_carry_the_order_id():
     assert parent_proto.orderId == _PARENT_ID
 
 
-def test_parent_transmit_false_reads_back_as_false():
+def test_parent_transmit_false_reads_back_as_false() -> None:
     """A held parent must arrive as ``transmit == False``.
 
     The field is written only when truthy, so the wire carries no
@@ -119,7 +119,7 @@ def test_parent_transmit_false_reads_back_as_false():
     assert parent_proto.order.transmit is False
 
 
-def test_child_carries_parent_id_and_transmits():
+def test_child_carries_parent_id_and_transmits() -> None:
     """The arming leg must name its parent and carry ``transmit=True``."""
     _, child_proto = _place_bracket()
     assert child_proto.order.HasField("parentId")
@@ -128,7 +128,7 @@ def test_child_carries_parent_id_and_transmits():
     assert child_proto.order.transmit is True
 
 
-def test_bracket_legs_keep_price_quantity_and_tif():
+def test_bracket_legs_keep_price_quantity_and_tif() -> None:
     """Decimal-native quantities / prices must survive the proto hop."""
     parent_proto, child_proto = _place_bracket()
     assert parent_proto.order.action == "BUY"
@@ -141,7 +141,7 @@ def test_bracket_legs_keep_price_quantity_and_tif():
     assert child_proto.order.tif == "GTC"
 
 
-def test_parent_order_id_is_not_stamped_into_the_inner_order():
+def test_parent_order_id_is_not_stamped_into_the_inner_order() -> None:
     """``Order.orderId`` is never written on a place request — the
     envelope's ``PlaceOrderRequest.orderId`` is the identity the server
     registers. Emitting both lets a stale ``order.orderId`` on a
@@ -153,7 +153,7 @@ def test_parent_order_id_is_not_stamped_into_the_inner_order():
     assert not child_proto.order.HasField("orderId")
 
 
-def test_fresh_order_id_overrides_a_stale_id_on_a_reused_order():
+def test_fresh_order_id_overrides_a_stale_id_on_a_reused_order() -> None:
     """``Client.placeOrder``'s documented contract: the caller may place
     under a freshly-allocated id "without having to mutate the source
     Order". The wire must then carry ONE id — the envelope's.
@@ -179,7 +179,7 @@ def test_fresh_order_id_overrides_a_stale_id_on_a_reused_order():
     assert not proto.order.HasField("orderId")
 
 
-def test_place_request_omits_server_owned_open_order_fields():
+def test_place_request_omits_server_owned_open_order_fields() -> None:
     """``autoCancelDate`` / ``parentPermId`` / ``shareholder`` /
     ``refFuturesConId`` / ``filledQuantity`` are reported BY the server
     on ``OpenOrder`` and are never sent on a place or modify request.
@@ -210,7 +210,7 @@ def test_place_request_omits_server_owned_open_order_fields():
         assert not proto.order.HasField(serverOwned), serverOwned
 
 
-def test_a_place_order_waits_its_turn_when_the_budget_is_spent():
+def test_a_place_order_waits_its_turn_when_the_budget_is_spent() -> None:
     """FIFO through the pacing queue.
 
     With the pacing budget exhausted, a ``placeOrder`` issued after

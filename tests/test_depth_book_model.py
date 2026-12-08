@@ -58,13 +58,13 @@ class PartialBookModel(RuleBasedStateMachine):
         return DOMLevel(float(self.step), float(size), "")
 
     @rule(side=st.sampled_from(SIDES), rows=st.integers(0, 12), held=st.integers(0, 12))
-    def start_book_with_prefix(self, side, rows, held):
+    def start_book_with_prefix(self, side: int, rows: int, held: int) -> None:
         tws = [self.level(1) for _ in range(rows)]
         self.sides[side].tws = tws
         self.book.setRows(side, tws[:held])
 
     @rule(side=st.sampled_from(SIDES), data=st.data(), size=st.integers(1, 9))
-    def change_row(self, side, data, size):
+    def change_row(self, side: int, data: st.DataObject, size: int) -> None:
         tws = self.sides[side].tws
         if not tws or data.draw(st.booleans()):
             operation, position = INSERT, data.draw(st.integers(0, len(tws)))
@@ -81,7 +81,7 @@ class PartialBookModel(RuleBasedStateMachine):
         self.book.apply(side, operation, position, level.price, level.size)
 
     @invariant()
-    def book_is_prefix_of_tws(self):
+    def book_is_prefix_of_tws(self) -> None:
         for side, rows in ((BID, self.book.bids), (ASK, self.book.asks)):
             assert list(rows) == self.sides[side].tws[: len(rows)], side
 
@@ -165,7 +165,9 @@ def bookSequences(draw: st.DrawFn) -> list[tuple[list[DOMLevel], list[DOMLevel]]
 
 @given(books=bookSequences(), insertsFirst=st.booleans())
 @examples()
-def test_row_operations_reproduce_target_books(books, insertsFirst):
+def test_row_operations_reproduce_target_books(
+    books: list[tuple[list[DOMLevel], list[DOMLevel]]], insertsFirst: bool
+) -> None:
     ib = ibi.IB()
     contract = ibi.Stock("QQQ", "ISLAND", "USD", conId=1001)
     ticker = ib.wrapper.subscriptions.get_or_create_ticker(contract)

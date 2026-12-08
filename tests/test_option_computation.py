@@ -99,7 +99,7 @@ def test_a_scaled_field_is_unknown_exactly_when_it_was(
 
 
 def modelGreeks(
-    tws: SimulatedTws, conId: int, delta: float | None
+    tws: SimulatedTws[None], conId: int, delta: float | None
 ) -> OptionComputation:
     """The model greeks a ticker gets from a protobuf tick, with delta left
     out (IBKR did not compute it) when ``delta`` is None."""

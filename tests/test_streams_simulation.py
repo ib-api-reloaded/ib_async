@@ -37,6 +37,12 @@ from tests._sim import Ask, SimulatedTws
 # The types of object a stream subscription returns. The client keeps the
 # object updated.
 StreamObject = ibi.RealTimeBarList | ibi.PnL | ibi.PnLSingle | ibi.ScanDataList
+# The key IB uses to reuse a live PnL subscription: (account, model) for
+# PnL, (account, model, conId) for a single position. Bars and scans have
+# none.
+PnLKey = tuple[str, str]
+PnLSingleKey = tuple[str, str, int]
+Key = tuple[()] | PnLKey | PnLSingleKey
 
 STOCK_A = ibi.Stock("A", "SMART", "USD", conId=10)
 STOCK_B = ibi.Stock("B", "SMART", "USD", conId=11)
@@ -54,14 +60,24 @@ class Stream:
     """A subscription the test made, with its expected state."""
 
     kind: str  # "bars", "pnl", "pnlSingle" or "scan"
-    key: tuple[
-        str | int, ...
-    ]  # key IB uses to reuse a live subscription; empty if none
+    key: Key  # key IB uses to reuse a live subscription; empty if none
     obj: StreamObject
     ask: Ask
     epoch: int
     live: bool = True
     updates: int = 0  # updateEvent emissions seen (bars and scans)
+
+
+def pnlKey(stream: Stream) -> PnLKey:
+    key = stream.key
+    assert len(key) == 2
+    return key
+
+
+def pnlSingleKey(stream: Stream) -> PnLSingleKey:
+    key = stream.key
+    assert len(key) == 3
+    return key
 
 
 class StreamSimulation(RuleBasedStateMachine):
@@ -82,9 +98,7 @@ class StreamSimulation(RuleBasedStateMachine):
     def pick(self, data: st.DataObject, candidates: list[Stream]) -> Stream:
         return candidates[data.draw(st.integers(0, len(candidates) - 1))]
 
-    def _track(
-        self, kind: str, key: tuple[str | int, ...], obj: StreamObject, ask: Ask
-    ) -> Stream:
+    def _track(self, kind: str, key: Key, obj: StreamObject, ask: Ask) -> Stream:
         stream = Stream(kind, key, obj, ask, self.epoch)
         # Bars and scans have an update event. PnL objects have none. They
         # are updated in place.
@@ -117,7 +131,9 @@ class StreamSimulation(RuleBasedStateMachine):
             return
         stream = self.pick(data, candidates)
         before = len(self.tws.cancels)
-        self.ib.cancelRealTimeBars(stream.obj)  # type: ignore[arg-type]
+        bars = stream.obj
+        assert isinstance(bars, ibi.RealTimeBarList)
+        self.ib.cancelRealTimeBars(bars)
         self.tws.run()
         assert self.tws.cancels[before:] == [("cancelRealTimeBars", stream.ask.reqId)]
         stream.live = False
@@ -133,11 +149,11 @@ class StreamSimulation(RuleBasedStateMachine):
         if not self.tws.connected:
             return
         kind = "pnl" if conId is None else "pnlSingle"
-        key = (account, model) if conId is None else (account, model, conId)
+        key: Key = (account, model) if conId is None else (account, model, conId)
         existing = [s for s in self.live(kind) if s.key == key]
         before = len(self.tws.asks)
         if conId is None:
-            obj = self.ib.reqPnL(account, model)
+            obj: ibi.PnL | ibi.PnLSingle = self.ib.reqPnL(account, model)
         else:
             obj = self.ib.reqPnLSingle(account, model, conId)
         self.tws.run()
@@ -157,7 +173,7 @@ class StreamSimulation(RuleBasedStateMachine):
         if not self.tws.connected:
             return
         kind = "pnl" if conId is None else "pnlSingle"
-        key = (account, model) if conId is None else (account, model, conId)
+        key: Key = (account, model) if conId is None else (account, model, conId)
         existing = [s for s in self.live(kind) if s.key == key]
         before = len(self.tws.cancels)
         if conId is None:
@@ -190,7 +206,9 @@ class StreamSimulation(RuleBasedStateMachine):
             return
         stream = self.pick(data, candidates)
         before = len(self.tws.cancels)
-        self.ib.cancelScannerSubscription(stream.obj)  # type: ignore[arg-type]
+        scan = stream.obj
+        assert isinstance(scan, ibi.ScanDataList)
+        self.ib.cancelScannerSubscription(scan)
         self.tws.run()
         assert self.tws.cancels[before:] == [
             ("cancelScannerSubscription", stream.ask.reqId)
@@ -224,9 +242,11 @@ class StreamSimulation(RuleBasedStateMachine):
         elif stream.kind == "pnlSingle":
             single = stream.obj
             assert isinstance(single, ibi.PnLSingle)
-            previous = (single.position, single.dailyPnL)
+            previousPair = (single.position, single.dailyPnL)
             self.tws.pnlSingleUpdate(stream.ask, value, float(value))
-            expected = (ibi.util.Decimal(value), float(value)) if alive else previous
+            expected = (
+                (ibi.util.Decimal(value), float(value)) if alive else previousPair
+            )
             assert (single.position, single.dailyPnL) == expected
         else:
             scan = stream.obj
@@ -237,8 +257,8 @@ class StreamSimulation(RuleBasedStateMachine):
             if alive:
                 # A row with rank 0 starts a new result set. An end
                 # message with no rows keeps the previous results.
-                expected = list(range(count)) if count else [r.rank for r in rows]
-                assert [row.rank for row in scan] == expected
+                ranks = list(range(count)) if count else [r.rank for r in rows]
+                assert [row.rank for row in scan] == ranks
                 assert stream.updates == updates + 1
             else:
                 assert list(scan) == rows and stream.updates == updates
@@ -283,11 +303,11 @@ class StreamSimulation(RuleBasedStateMachine):
             if isinstance(obj, ibi.RealTimeBarList | ibi.ScanDataList):
                 reqId = obj.reqId
             elif isinstance(obj, ibi.PnL):
-                pnlSub = registry.get_pnl(*stream.key)
+                pnlSub = registry.get_pnl(*pnlKey(stream))
                 assert pnlSub is not None
                 reqId = pnlSub.reqId
             else:
-                singleSub = registry.get_pnl_single(*stream.key)
+                singleSub = registry.get_pnl_single(*pnlSingleKey(stream))
                 assert singleSub is not None
                 reqId = singleSub.reqId
             [again] = [a for a in resent if a.reqId == reqId]
@@ -303,7 +323,9 @@ class StreamSimulation(RuleBasedStateMachine):
             return
         stream = self.pick(data, candidates)
         self.tws.scanHasNoResults(stream.ask)
-        assert list(stream.obj) == []  # type: ignore[call-overload]
+        scan = stream.obj
+        assert isinstance(scan, ibi.ScanDataList)
+        assert list(scan) == []
 
     @rule()
     def disconnect(self) -> None:
@@ -344,16 +366,16 @@ class StreamSimulation(RuleBasedStateMachine):
                 expected = {
                     id(s.obj)
                     for s in self.live("pnl")
-                    if s.key[0] == account and (not model or s.key[1] == model)
+                    if pnlKey(s)[0] == account and (not model or pnlKey(s)[1] == model)
                 }
                 assert set(map(id, self.ib.pnl(account, model))) == expected
                 for conId in CON_IDS:
                     expected = {
                         id(s.obj)
                         for s in self.live("pnlSingle")
-                        if s.key[0] == account
-                        and (not model or s.key[1] == model)
-                        and s.key[2] == conId
+                        if pnlSingleKey(s)[0] == account
+                        and (not model or pnlSingleKey(s)[1] == model)
+                        and pnlSingleKey(s)[2] == conId
                     }
                     found = self.ib.pnlSingle(account, model, conId)
                     assert set(map(id, found)) == expected
@@ -372,13 +394,15 @@ class StreamSimulation(RuleBasedStateMachine):
     def teardown(self) -> None:
         for s in self.live():
             if s.kind == "bars":
-                self.ib.cancelRealTimeBars(s.obj)  # type: ignore[arg-type]
+                assert isinstance(s.obj, ibi.RealTimeBarList)
+                self.ib.cancelRealTimeBars(s.obj)
             elif s.kind == "pnl":
-                self.ib.cancelPnL(*s.key)
+                self.ib.cancelPnL(*pnlKey(s))
             elif s.kind == "pnlSingle":
-                self.ib.cancelPnLSingle(*s.key)
+                self.ib.cancelPnLSingle(*pnlSingleKey(s))
             else:
-                self.ib.cancelScannerSubscription(s.obj)  # type: ignore[arg-type]
+                assert isinstance(s.obj, ibi.ScanDataList)
+                self.ib.cancelScannerSubscription(s.obj)
             s.live = False
         self.tws.run()
         self.registry_holds_live_subscriptions()

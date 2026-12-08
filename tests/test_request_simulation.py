@@ -21,13 +21,14 @@ be done and the registry must be empty.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+import datetime
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any
 
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
+import ib_async as ibi
 from ib_async._requests import ReqIdKey, RequestKey, SingletonKey
 from ib_async._subscriptions import HistoricalBarsSub
 from ib_async.util import getLoop
@@ -50,6 +51,22 @@ CANCELLED_ON_ENDING = {
     "reqPositionsMulti": "cancelPositionsMulti",
 }
 
+# What the started requests return.
+Answer = (
+    list[ibi.ContractDetails]
+    | list[ibi.Fill]
+    | datetime.datetime
+    | None
+    | ibi.BarDataList
+    | list[ibi.Position]
+)
+
+
+def _reqIdKey(ask: Ask) -> ReqIdKey:
+    """The registry key of a request sent with a reqId."""
+    assert ask.reqId is not None
+    return ReqIdKey(ask.reqId)
+
 
 @dataclass(eq=False)
 class Started:
@@ -59,7 +76,7 @@ class Started:
     with the resent request."""
 
     kind: str
-    task: asyncio.Task
+    task: asyncio.Future[Answer]
     ask: Ask
     keepUpToDate: bool = False
     expect: str = PENDING
@@ -82,7 +99,10 @@ class RequestSimulation(RuleBasedStateMachine):
     # -- client operations -----------------------------------------------
 
     def _start(
-        self, kind: str, request: Callable[[], Any], keepUpToDate: bool = False
+        self,
+        kind: str,
+        request: Callable[[], Awaitable[Answer]],
+        keepUpToDate: bool = False,
     ) -> None:
         """Start a request if connected.
 
@@ -221,6 +241,7 @@ class RequestSimulation(RuleBasedStateMachine):
             for a in self.tws.asks
             if a.kind == "reqHistoricalData"
             and not a.cancelled
+            and a.reqId is not None
             and isinstance(
                 self.tws.wrapper.subscriptions.get_sub(a.reqId), HistoricalBarsSub
             )
@@ -260,7 +281,7 @@ class RequestSimulation(RuleBasedStateMachine):
     # -- invariants ------------------------------------------------------
 
     @property
-    def ib(self):
+    def ib(self) -> ibi.IB:
         return self.tws.ib
 
     @invariant()
@@ -304,10 +325,10 @@ class RequestSimulation(RuleBasedStateMachine):
                 expected.add(
                     SingletonKey("positions")
                     if s.kind == "reqPositions"
-                    else ReqIdKey(s.ask.reqId)
+                    else _reqIdKey(s.ask)
                 )
         for refill in self.refills:
-            expected.add(ReqIdKey(refill.reqId))
+            expected.add(_reqIdKey(refill))
         assert {req.key for req in self.tws.wrapper.requests} == expected
 
     @invariant()
@@ -339,7 +360,7 @@ class RequestSimulation(RuleBasedStateMachine):
             if s.kind not in ("reqContractDetails", "reqExecutions"):
                 continue
             if s.expect == CANCELLED and s.epoch == self.epoch:
-                key = ReqIdKey(s.ask.reqId)
+                key = _reqIdKey(s.ask)
                 assert self.tws.wrapper.requests.answering(key) == s.ask.open, s
 
     def teardown(self) -> None:

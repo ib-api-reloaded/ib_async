@@ -119,7 +119,7 @@ class OrderSimulation(RuleBasedStateMachine):
         return self.lastOtherId
 
     @property
-    def ib(self) -> ibi.IB:
+    def ib(self) -> ibi.IB[None]:
         return self.tws.ib
 
     def live(self) -> list[Tracked]:
@@ -488,7 +488,7 @@ TestOrderSimulation = OrderSimulation.TestCase
 TestOrderSimulation.settings = machine()
 
 
-def test_fill_before_open_order_gets_commission_event():
+def test_fill_before_open_order_gets_commission_event() -> None:
     """A fill can arrive before the order's openOrder.
 
     The fill finds the trade by its order ids, and its commission report

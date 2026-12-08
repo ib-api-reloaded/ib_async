@@ -9,7 +9,7 @@ from ib_async.order import OrderStatus
 from tests._helpers import inject_fill, inject_trade
 
 
-def test_inject_trade_uses_wrapper_clientId_by_default():
+def test_inject_trade_uses_wrapper_clientId_by_default() -> None:
     ib = ibi.IB()
     ib.wrapper.clientId = 7
 
@@ -21,7 +21,7 @@ def test_inject_trade_uses_wrapper_clientId_by_default():
     assert trade.orderStatus.status == OrderStatus.Submitted
 
 
-def test_inject_trade_explicit_status_and_contract():
+def test_inject_trade_explicit_status_and_contract() -> None:
     ib = ibi.IB()
     ib.wrapper.clientId = 0
     contract = ibi.Stock("MSFT", "SMART", "USD")
@@ -35,7 +35,7 @@ def test_inject_trade_explicit_status_and_contract():
     assert trade.orderStatus.status == OrderStatus.Filled
 
 
-def test_inject_fill_registers_on_wrapper_keyed_by_execId():
+def test_inject_fill_registers_on_wrapper_keyed_by_execId() -> None:
     ib = ibi.IB()
 
     fill = inject_fill(ib, execId="exec-xyz", permId=11)

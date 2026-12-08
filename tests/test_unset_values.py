@@ -13,7 +13,7 @@ from __future__ import annotations
 import dataclasses
 import math
 from decimal import Decimal
-from unittest.mock import MagicMock, call
+from unittest.mock import MagicMock
 
 import pytest
 from google.protobuf.descriptor import FieldDescriptor
@@ -160,7 +160,7 @@ def test_no_unset_value_reaches_the_wrapper(msgId: int) -> None:
     wrapper.requests.set_error = MagicMock()
     Decoder(wrapper).processProtoBuf(msgId, message.SerializeToString())
 
-    calls: list[call] = list(wrapper.mock_calls)
+    calls = list(wrapper.mock_calls)
     found = [
         hit
         for name, args, _ in calls
@@ -174,7 +174,8 @@ def test_no_unset_value_reaches_the_wrapper(msgId: int) -> None:
 def test_an_unset_order_price_is_none_and_left_off_the_wire() -> None:
     """A cached order IBKR filled with its unset double (the typed
     constructors such as LimitOrder refuse it outright)."""
-    order = ibi.Order(action="BUY", orderType="LMT", lmtPrice=UNSET_DOUBLE)
+    # Deliberately ill-typed: Order coerces a float price at run time.
+    order = ibi.Order(action="BUY", orderType="LMT", lmtPrice=UNSET_DOUBLE)  # type: ignore[arg-type]
     assert order.lmtPrice is None
     # Set after construction, the Decimal is kept; the wire leaves it off.
     order.auxPrice = Decimal(repr(UNSET_DOUBLE))

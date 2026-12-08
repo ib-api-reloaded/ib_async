@@ -154,9 +154,14 @@ class TickProcessing(RuleBasedStateMachine):
         self.tws = SimulatedTws(getLoop(), defaults)
         ib = self.tws.ib
         self.ticker = ib.reqMktData(ibi.Stock("A", "SMART", "USD", conId=10))
-        self.reqId = self.tws.asks[-1].reqId
+        reqId = self.tws.asks[-1].reqId
+        assert reqId is not None
+        self.reqId = reqId
         self.cancelled = ib.reqMktData(ibi.Stock("B", "SMART", "USD", conId=11))
-        self.cancelledReqId = self.tws.asks[-1].reqId
+        cancelledReqId = self.tws.asks[-1].reqId
+        assert cancelledReqId is not None
+        self.cancelledReqId = cancelledReqId
+        assert self.cancelled.contract is not None
         ib.cancelMktData(self.cancelled.contract)
         self.tws.run()
         self.cancelledBefore = snapshot(self.cancelled)
@@ -177,7 +182,7 @@ class TickProcessing(RuleBasedStateMachine):
         self.tws.wrapper.tcpDataArrived()
 
     @property
-    def wrapper(self) -> Wrapper[None] | Wrapper[TestEmpty]:
+    def wrapper(self) -> Wrapper[TestEmpty]:
         return self.tws.wrapper
 
     def _onUpdate(self, ticker: Ticker[TestEmpty]) -> None:
@@ -297,7 +302,15 @@ class TickProcessing(RuleBasedStateMachine):
         volume=st.one_of(st.none(), st.integers(0, 10**8)),
         vwap=st.one_of(st.none(), prices),
     )
-    def rt_volume(self, tickType, price, size, ms, volume, vwap) -> None:
+    def rt_volume(
+        self,
+        tickType: int,
+        price: float | None,
+        size: float,
+        ms: int,
+        volume: int | None,
+        vwap: float | None,
+    ) -> None:
         """Send an RT volume string in the form price;size;time;volume;vwap;single.
         An empty price updates only volume, VWAP and time."""
         parts = [

@@ -14,7 +14,13 @@ import ib_async as ibi
 from ib_async.order import Order, OrderStatus, Trade
 
 
-def _doneTrade(ib, *, orderId=1, permId=42, status=OrderStatus.Filled):
+def _doneTrade(
+    ib: ibi.IB[None],
+    *,
+    orderId: int = 1,
+    permId: int = 42,
+    status: str = OrderStatus.Filled,
+) -> Trade:
     contract = ibi.Stock("ABC", "SMART", "USD")
     contract.conId = 12345
     order = Order(orderId=orderId, clientId=ib.wrapper.clientId, permId=permId)
@@ -24,7 +30,7 @@ def _doneTrade(ib, *, orderId=1, permId=42, status=OrderStatus.Filled):
     return trade
 
 
-def test_warning_error_does_not_mutate_filled_trade():
+def test_warning_error_does_not_mutate_filled_trade() -> None:
     ib = ibi.IB()
     ib.wrapper.clientId = 0
     trade = _doneTrade(ib, orderId=1, status=OrderStatus.Filled)
@@ -38,7 +44,7 @@ def test_warning_error_does_not_mutate_filled_trade():
     assert trade.log == []
 
 
-def test_error_does_not_set_advancedError_on_cancelled_trade():
+def test_error_does_not_set_advancedError_on_cancelled_trade() -> None:
     ib = ibi.IB()
     ib.wrapper.clientId = 0
     trade = _doneTrade(ib, orderId=2, status=OrderStatus.Cancelled)
@@ -56,7 +62,7 @@ def test_error_does_not_set_advancedError_on_cancelled_trade():
     assert trade.orderStatus.status == OrderStatus.Cancelled
 
 
-def test_warning_error_still_mutates_live_trade():
+def test_warning_error_still_mutates_live_trade() -> None:
     """Sanity: the live-trade path must remain intact."""
     ib = ibi.IB()
     ib.wrapper.clientId = 0

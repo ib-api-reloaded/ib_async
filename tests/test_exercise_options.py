@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import ib_async as ibi
 
 
-def test_exercise_options_passes_the_optional_fields():
+def test_exercise_options_passes_the_optional_fields() -> None:
     ib = ibi.IB()
     ib.client = MagicMock()
     ib.client.isConnected.return_value = False

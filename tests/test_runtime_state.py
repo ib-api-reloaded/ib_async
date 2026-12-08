@@ -134,6 +134,7 @@ def test_each_request_is_counted_once_by_how_it_ends() -> None:
     first = asyncio.ensure_future(ib.reqPositionsAsync(), loop=session.loop)
     second = asyncio.ensure_future(ib.reqPositionsAsync(), loop=session.loop)
     whatIf = ib.whatIfOrderAsync(STOCK, ibi.LimitOrder("BUY", 1, 150.0))
+    assert isinstance(whatIf, asyncio.Future)
     session.run()
 
     state = ib.runtimeState()

@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture(scope="module")
-def checker():
+def checker() -> ModuleType:
     path = ROOT / "scripts" / "check_marimo.py"
     spec = importlib.util.spec_from_file_location("check_marimo", path)
     assert spec is not None and spec.loader is not None
@@ -62,19 +63,21 @@ def write(tmp_path: Path, source: str) -> Path:
     return path
 
 
-def test_a_consistent_notebook_has_no_problems(checker, tmp_path):
+def test_a_consistent_notebook_has_no_problems(
+    checker: ModuleType, tmp_path: Path
+) -> None:
     path = write(tmp_path, NOTEBOOK.replace("BARS_PARAMETER", "bars"))
     assert checker.problems(path) == []
 
 
-def test_a_parameter_no_cell_returns(checker, tmp_path):
+def test_a_parameter_no_cell_returns(checker: ModuleType, tmp_path: Path) -> None:
     path = write(tmp_path, NOTEBOOK.replace("BARS_PARAMETER", "barz"))
     [problem] = checker.problems(path)
     assert "'barz'" in problem
     assert "no cell returns" in problem
 
 
-def test_a_variable_returned_by_two_cells(checker, tmp_path):
+def test_a_variable_returned_by_two_cells(checker: ModuleType, tmp_path: Path) -> None:
     source = NOTEBOOK.replace("BARS_PARAMETER", "bars").replace(
         "return (bars,)", "return (bars, ib)"
     )
@@ -82,13 +85,15 @@ def test_a_variable_returned_by_two_cells(checker, tmp_path):
     assert "'ib' is also returned" in problem
 
 
-def test_the_examples_notebooks_are_consistent(checker):
+def test_the_examples_notebooks_are_consistent(checker: ModuleType) -> None:
     notebooks = sorted((ROOT / "examples" / "notebooks").glob("*.py"))
     assert notebooks
     assert [p for path in notebooks for p in checker.problems(path)] == []
 
 
-def test_main_exit_code(checker, tmp_path, capsys):
+def test_main_exit_code(
+    checker: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     good = write(tmp_path, NOTEBOOK.replace("BARS_PARAMETER", "bars"))
     assert checker.main([str(good)]) == 0
     bad = write(tmp_path, NOTEBOOK.replace("BARS_PARAMETER", "barz"))
@@ -96,7 +101,9 @@ def test_main_exit_code(checker, tmp_path, capsys):
     assert "'barz'" in capsys.readouterr().out
 
 
-def test_setup_with_arguments_and_top_level_definitions_define_names(checker, tmp_path):
+def test_setup_with_arguments_and_top_level_definitions_define_names(
+    checker: ModuleType, tmp_path: Path
+) -> None:
     source = """\
 import marimo
 

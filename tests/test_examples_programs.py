@@ -15,11 +15,25 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 from types import ModuleType
+from typing import TYPE_CHECKING
 
 import pytest
 from eventkit import Event
 
-from ib_async import BarData, BarDataList, LimitOrder, Stock, TickData, Ticker, Trade
+from ib_async import (
+    BarData,
+    BarDataList,
+    Contract,
+    LimitOrder,
+    Order,
+    Stock,
+    TickData,
+    Ticker,
+    Trade,
+)
+
+if TYPE_CHECKING:
+    from examples.programs.live_bars import Annotated
 
 PROGRAMS = Path(__file__).resolve().parent.parent / "examples" / "programs"
 
@@ -48,11 +62,17 @@ def bar(hour: int) -> BarData:
 class HistoricalData:
     """Answers each historical data request with the next prepared chunk."""
 
-    def __init__(self, chunks: list[list[BarData]]):
+    def __init__(self, chunks: list[list[BarData]]) -> None:
         self.chunks = chunks
-        self.ends: list[object] = []
+        self.ends: list[dt.date | dt.datetime | str] = []
 
-    async def reqHistoricalDataAsync(self, contract, *, endDateTime, **_):
+    async def reqHistoricalDataAsync(
+        self,
+        contract: Contract,
+        *,
+        endDateTime: dt.date | dt.datetime | str,
+        **_: str | bool,
+    ) -> BarDataList:
         self.ends.append(endDateTime)
         bars = BarDataList()
         if self.chunks:
@@ -60,7 +80,7 @@ class HistoricalData:
         return bars
 
 
-async def test_download_pages_backwards_and_returns_oldest_first():
+async def test_download_pages_backwards_and_returns_oldest_first() -> None:
     # newest chunk first; consecutive chunks share a bar
     ib = HistoricalData([[bar(4), bar(5), bar(6)], [bar(2), bar(3), bar(4)], []])
     bars = await download_bars.downloadBars(
@@ -78,7 +98,7 @@ async def test_download_pages_backwards_and_returns_oldest_first():
     assert ib.ends == ["", bar(4).date, bar(2).date]
 
 
-async def test_download_stops_after_the_chunks_asked_for():
+async def test_download_stops_after_the_chunks_asked_for() -> None:
     ib = HistoricalData([[bar(4)], [bar(3)], [bar(2)]])
     bars = await download_bars.downloadBars(
         ib,
@@ -96,12 +116,14 @@ async def test_download_stops_after_the_chunks_asked_for():
 class Session:
     """The events stream_quotes listens to."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.pendingTickersEvent = Event("pendingTickersEvent")
         self.disconnectedEvent = Event("disconnectedEvent")
 
 
-async def test_stream_prints_quotes_until_the_time_is_up(capsys):
+async def test_stream_prints_quotes_until_the_time_is_up(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     ib = Session()
     ticker = Ticker(contract=Stock("AAPL"), time=T0, bid=1.5, bidSize=100)
     loop = asyncio.get_running_loop()
@@ -110,7 +132,7 @@ async def test_stream_prints_quotes_until_the_time_is_up(capsys):
     assert "AAPL   bid 100 @ 1.5  ask - @ -  last -" in capsys.readouterr().out
 
 
-async def test_stream_stops_when_the_connection_drops():
+async def test_stream_stops_when_the_connection_drops() -> None:
     ib = Session()
     asyncio.get_running_loop().call_later(0.01, ib.disconnectedEvent.emit)
     assert await stream_quotes.streamUntil(ib, 5) is False
@@ -120,7 +142,7 @@ class Orders:
     """Accepts orders and cancels: each status change arrives a moment
     later, as it would from TWS."""
 
-    def __init__(self, accept: str | None = "Submitted"):
+    def __init__(self, accept: str | None = "Submitted") -> None:
         self.accept = accept
         self.trade: Trade | None = None
 
@@ -129,19 +151,21 @@ class Orders:
         self.trade.orderStatus.status = status
         self.trade.statusEvent.emit(self.trade)
 
-    def placeOrder(self, contract, order) -> Trade:
+    def placeOrder(self, contract: Contract, order: Order) -> Trade:
         self.trade = Trade(contract=contract, order=order)
         self.trade.orderStatus.status = "PendingSubmit"
         if self.accept:
             asyncio.get_running_loop().call_later(0.01, self.setStatus, self.accept)
         return self.trade
 
-    def cancelOrder(self, order) -> None:
+    def cancelOrder(self, order: Order) -> None:
         asyncio.get_running_loop().call_later(0.01, self.setStatus, "Cancelled")
 
 
 @pytest.mark.parametrize("accept", ["Submitted", "PreSubmitted"])
-async def test_place_waits_for_the_order_then_cancels_it(accept, capsys):
+async def test_place_waits_for_the_order_then_cancels_it(
+    accept: str, capsys: pytest.CaptureFixture[str]
+) -> None:
     ib = Orders(accept)
     order = LimitOrder("BUY", 1, "1.00")
     assert await order_lifecycle.placeAndCancel(ib, Stock("AAPL"), order, 1) is True
@@ -150,7 +174,7 @@ async def test_place_waits_for_the_order_then_cancels_it(accept, capsys):
     assert "log:" in capsys.readouterr().out
 
 
-async def test_an_order_never_accepted_is_still_cancelled():
+async def test_an_order_never_accepted_is_still_cancelled() -> None:
     ib = Orders(accept=None)
     order = LimitOrder("BUY", 1, "1.00")
     assert await order_lifecycle.placeAndCancel(ib, Stock("AAPL"), order, 0.1) is False
@@ -159,7 +183,7 @@ async def test_an_order_never_accepted_is_still_cancelled():
     assert ib.trade.orderStatus.status == "Cancelled"
 
 
-async def test_waiting_stops_when_the_trade_events_end():
+async def test_waiting_stops_when_the_trade_events_end() -> None:
     # a dropped connection ends every trade's events
     trade = Trade(contract=Stock("AAPL"), order=LimitOrder("BUY", 1, "1.00"))
     trade.orderStatus.status = "PendingSubmit"
@@ -168,7 +192,7 @@ async def test_waiting_stops_when_the_trade_events_end():
     assert reached is False
 
 
-def trade(ticker: Ticker, seconds: int, price: float, size: float) -> None:
+def trade(ticker: Ticker[None], seconds: int, price: float, size: float) -> None:
     """Deliver one trade tick to the ticker's update stream."""
     at = T0 + dt.timedelta(seconds=seconds)
     ticker.time = at
@@ -176,11 +200,11 @@ def trade(ticker: Ticker, seconds: int, price: float, size: float) -> None:
     ticker.updateEvent.emit(ticker)
 
 
-def test_live_bars_annotates_each_completed_bar():
+def test_live_bars_annotates_each_completed_bar() -> None:
     ticker = Ticker(contract=Stock("AAPL"))
     timer = Event("timer")
     bars = ticker.updateEvent.trades().timebars(timer)
-    annotated: list = []
+    annotated: list[Annotated] = []
     live_bars.annotate(bars, emaBars=3).connect(annotated.append)
 
     timer.emit(T0)
@@ -203,5 +227,5 @@ def test_live_bars_annotates_each_completed_bar():
     assert "session vwap 11.5000  ema 12.0000" in live_bars.formatBar(annotated[0])
 
 
-def test_session_vwap_starts_unset():
+def test_session_vwap_starts_unset() -> None:
     assert live_bars.SessionVwap().value is None

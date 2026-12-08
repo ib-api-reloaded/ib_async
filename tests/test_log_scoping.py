@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import logging
 import sys
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
@@ -25,7 +27,7 @@ import ib_async as ibi
 
 
 @pytest.fixture(autouse=True)
-def _isolate_logging():
+def _isolate_logging() -> Iterator[None]:
     """Snapshot and restore the level and handler set of both the root and
     ``ib_async`` loggers so a test that calls logToFile / logToConsole does
     not leak handlers or level mutations into the rest of the session."""
@@ -46,14 +48,16 @@ def _isolate_logging():
                     lg.addHandler(h)
 
 
-def _added(logger, before):
+def _added(
+    logger: logging.Logger, before: list[logging.Handler]
+) -> list[logging.Handler]:
     return [h for h in logger.handlers if h not in before]
 
 
 # ---- logToFile ------------------------------------------------------------
 
 
-def test_logToFile_attaches_to_ib_async_not_root(tmp_path):
+def test_logToFile_attaches_to_ib_async_not_root(tmp_path: Path) -> None:
     path = tmp_path / "ib.log"
     root = logging.getLogger()
     ib = logging.getLogger("ib_async")
@@ -69,7 +73,7 @@ def test_logToFile_attaches_to_ib_async_not_root(tmp_path):
     assert ib.level == logging.INFO
 
 
-def test_logToFile_writes_only_ib_async_records(tmp_path):
+def test_logToFile_writes_only_ib_async_records(tmp_path: Path) -> None:
     path = tmp_path / "ib.log"
     ib = logging.getLogger("ib_async")
     ib_before = list(ib.handlers)
@@ -88,7 +92,7 @@ def test_logToFile_writes_only_ib_async_records(tmp_path):
     assert "third-party-record" not in contents
 
 
-def test_logToFile_is_idempotent_for_same_path(tmp_path):
+def test_logToFile_is_idempotent_for_same_path(tmp_path: Path) -> None:
     path = tmp_path / "ib.log"
     ib = logging.getLogger("ib_async")
 
@@ -99,7 +103,7 @@ def test_logToFile_is_idempotent_for_same_path(tmp_path):
     assert len(ib.handlers) == count  # no duplicate handler stacked
 
 
-def test_logToFile_honours_custom_format(tmp_path):
+def test_logToFile_honours_custom_format(tmp_path: Path) -> None:
     path = tmp_path / "ib.log"
     ib = logging.getLogger("ib_async")
     ib_before = list(ib.handlers)
@@ -115,7 +119,7 @@ def test_logToFile_honours_custom_format(tmp_path):
 # ---- logToConsole ---------------------------------------------------------
 
 
-def test_logToConsole_attaches_to_ib_async_not_root():
+def test_logToConsole_attaches_to_ib_async_not_root() -> None:
     root = logging.getLogger()
     ib = logging.getLogger("ib_async")
     root_before = list(root.handlers)
@@ -131,7 +135,7 @@ def test_logToConsole_attaches_to_ib_async_not_root():
     assert ib.level == logging.DEBUG  # level applied to the ib_async logger
 
 
-def test_logToConsole_is_idempotent():
+def test_logToConsole_is_idempotent() -> None:
     ib = logging.getLogger("ib_async")
 
     ibi.util.logToConsole()
@@ -141,7 +145,7 @@ def test_logToConsole_is_idempotent():
     assert len(ib.handlers) == count
 
 
-def test_logToConsole_skips_when_root_already_has_stderr_handler():
+def test_logToConsole_skips_when_root_already_has_stderr_handler() -> None:
     """When root already has a stderr handler (e.g. the app called
     ``logging.basicConfig()``), logToConsole must not add a duplicate to
     ib_async: records propagate up to root, so the existing handler already

@@ -2,18 +2,22 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 import ib_async as ibi
 
 
-def test_disconnect_emits_disconnected_event_once(monkeypatch):
+def test_disconnect_emits_disconnected_event_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     ib = ibi.IB()
     disconnect_count = 0
 
-    def on_disconnect():
+    def on_disconnect() -> None:
         nonlocal disconnect_count
         disconnect_count += 1
 
-    def fake_disconnect():
+    def fake_disconnect() -> None:
         ib.client.apiEnd.emit()
 
     monkeypatch.setattr(ib.client, "isConnected", lambda: True)

@@ -17,15 +17,22 @@ def _ib() -> ibi.IB:
     return ib
 
 
-def test_positions_only_when_asked_for():
+def mockClient(ib: ibi.IB) -> MagicMock:
+    """The MagicMock client that ``_ib`` gave the IB."""
+    client = ib.client
+    assert isinstance(client, MagicMock)
+    return client
+
+
+def test_positions_only_when_asked_for() -> None:
     ib = _ib()
     fetch = StartupFetch.ORDERS_OPEN | StartupFetch.ACCOUNT_UPDATES
     names = ib._startupRequests(fetch, False, "DU1", ["DU1"])
     assert set(names) == {"open orders", "account updates"}
-    ib.client.reqPositions.assert_not_called()
+    mockClient(ib).reqPositions.assert_not_called()
 
 
-def test_everything_when_asked_for():
+def test_everything_when_asked_for() -> None:
     ib = _ib()
     names = ib._startupRequests(ibi.StartupFetchALL, False, "DU1", ["DU1"])
     assert set(names) == {

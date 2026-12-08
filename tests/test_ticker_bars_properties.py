@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -21,7 +22,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from ib_async.objects import RealTimeBar, TickData
-from ib_async.ticker import Ticker
+from ib_async.ticker import Ticker, _Bars
 from tests._property import examples
 
 T0 = datetime(2024, 1, 2, 14, 30, tzinfo=UTC)
@@ -33,6 +34,9 @@ def at(seconds: int) -> datetime:
 
 # A tick is (time in seconds, price, size). Some prices and sizes are not
 # finite, like a midpoint with no quote or a tick with no size.
+Tick = tuple[int, float, float]
+# A tick with a finite price, its price and size as Decimals.
+PricedTick = tuple[int, Decimal, Decimal]
 prices = st.one_of(
     st.floats(1, 1000).map(lambda p: round(p, 2)),
     st.just(float("nan")),
@@ -44,14 +48,14 @@ ticks = st.lists(st.tuples(prices, sizes), max_size=40).map(
 )
 
 
-def feed(ticker: Ticker, stream) -> None:
+def feed(ticker: Ticker, stream: Sequence[Tick]) -> None:
     for seconds, price, size in stream:
         ticker.time = at(seconds)
         ticker.ticks = [TickData(at(seconds), 4, price, size)]
         ticker.updateEvent.emit(ticker)
 
 
-def priced(stream):
+def priced(stream: Sequence[Tick]) -> list[PricedTick]:
     """Ticks with a finite price, as Decimals; a non-finite size becomes 0."""
     return [
         (s, Decimal(str(p)), Decimal(str(z)) if math.isfinite(z) else Decimal(0))
@@ -60,7 +64,7 @@ def priced(stream):
     ]
 
 
-def barOf(time: datetime, group) -> RealTimeBar:
+def barOf(time: datetime, group: Sequence[PricedTick]) -> RealTimeBar:
     """The reference bar for a group of priced ticks."""
     ps = [p for _, p, _ in group]
     volume = sum([z for _, _, z in group], Decimal(0))
@@ -68,7 +72,7 @@ def barOf(time: datetime, group) -> RealTimeBar:
     return RealTimeBar(time, ps[0], max(ps), min(ps), ps[-1], volume, wap, len(group))
 
 
-def collect(operator) -> list[RealTimeBar]:
+def collect(operator: _Bars) -> list[RealTimeBar]:
     emitted: list[RealTimeBar] = []
     operator.connect(emitted.append)
     return emitted
@@ -84,7 +88,9 @@ def same(bar: RealTimeBar, expected: RealTimeBar) -> None:
     maxBars=st.one_of(st.none(), st.integers(1, 5)),
 )
 @examples()
-def test_tick_bars_group_by_count(stream, count, maxBars):
+def test_tick_bars_group_by_count(
+    stream: list[Tick], count: int, maxBars: int | None
+) -> None:
     ticker = Ticker()
     tickBars = ticker.updateEvent.trades().tickbars(count, maxBars)
     emitted = collect(tickBars)
@@ -106,13 +112,13 @@ def test_tick_bars_group_by_count(stream, count, maxBars):
 
 @given(stream=ticks, volume=st.decimals(Decimal("0.5"), 600, places=1))
 @examples()
-def test_volume_bar_completes_at_volume(stream, volume):
+def test_volume_bar_completes_at_volume(stream: list[Tick], volume: Decimal) -> None:
     ticker = Ticker()
     volumeBars = ticker.updateEvent.trades().volumebars(volume)
     emitted = collect(volumeBars)
     feed(ticker, stream)
 
-    groups: list[list] = [[]]
+    groups: list[list[PricedTick]] = [[]]
     for tick in priced(stream):
         groups[-1].append(tick)
         if sum([z for _, _, z in groups[-1]], Decimal(0)) >= volume:
@@ -121,6 +127,7 @@ def test_volume_bar_completes_at_volume(stream, volume):
     assert len(emitted) == len(complete)
     for bar, group in zip(emitted, complete, strict=True):
         same(bar, barOf(at(group[0][0]), group))
+        assert bar.volume is not None
         assert bar.volume >= volume
         assert bar.volume - group[-1][2] < volume
 
@@ -130,7 +137,7 @@ def test_volume_bar_completes_at_volume(stream, volume):
     timerAt=st.lists(st.integers(0, 45), unique=True, max_size=8).map(sorted),
 )
 @examples()
-def test_time_bars_group_by_timer(stream, timerAt):
+def test_time_bars_group_by_timer(stream: list[Tick], timerAt: list[int]) -> None:
     """A bar starts at each timer event and holds the ticks until the next.
 
     Ticks before the first timer event are in no bar. An interval with no
@@ -149,6 +156,7 @@ def test_time_bars_group_by_timer(stream, timerAt):
         if what == "timer":
             timer.emit(at(_))
         else:
+            assert tick is not None
             feed(ticker, [tick])
 
     # Reference bars: the ticks between consecutive timer events.
@@ -176,7 +184,9 @@ def test_time_bars_group_by_timer(stream, timerAt):
 
 @given(stream=ticks, count=st.integers(1, 4))
 @examples()
-def test_completed_bar_is_unchanged_and_operator_ends_with_source(stream, count):
+def test_completed_bar_is_unchanged_and_operator_ends_with_source(
+    stream: list[Tick], count: int
+) -> None:
     ticker = Ticker()
     tickBars = ticker.updateEvent.trades().tickbars(count)
     emitted = collect(tickBars)

@@ -13,13 +13,13 @@ import ib_async as ibi
 from ib_async.util import getLoop
 from tests._sim import SimulatedTws
 
-REQUESTS: dict[str, Callable[[ibi.IB], Awaitable[None]]] = {
+REQUESTS: dict[str, Callable[[ibi.IB[None]], Awaitable[None]]] = {
     "reqAccountSummary": lambda ib: ib.reqAccountSummaryAsync(),
     "reqAccountUpdatesMulti": lambda ib: ib.reqAccountUpdatesMultiAsync("DU1"),
 }
 
 
-ANSWERED: dict[str, Callable[[ibi.IB], Awaitable[None]]] = {
+ANSWERED: dict[str, Callable[[ibi.IB[None]], Awaitable[None]]] = {
     **REQUESTS,
     "reqAccountUpdates": lambda ib: ib.reqAccountUpdatesAsync("DU1"),
 }

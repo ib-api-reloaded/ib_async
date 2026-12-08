@@ -16,6 +16,7 @@ import asyncio
 import dataclasses
 import math
 from collections import OrderedDict
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from decimal import Decimal
 
@@ -33,9 +34,14 @@ from ib_async.objects import (
     AccountValue,
     HistogramData,
     HistoricalTick,
-    OptionComputation,
 )
-from ib_async.order import Order, OrderState, OrderStateNumeric, finiteDecimal
+from ib_async.order import (
+    Order,
+    OrderState,
+    OrderStateNumeric,
+    OrderStateValue,
+    finiteDecimal,
+)
 from ib_async.wrapper import _MAX_PENDING_COMMISSION_REPORTS
 
 # ---------------------------------------------------------------------------
@@ -59,7 +65,7 @@ _IBKR_UNSET_SENTINEL_STRINGS = (
 
 
 @pytest.mark.parametrize("sentinel", _IBKR_UNSET_SENTINEL_STRINGS)
-def test_account_value_decimal_value_rejects_unset_sentinel(sentinel: str):
+def test_account_value_decimal_value_rejects_unset_sentinel(sentinel: str) -> None:
     """AccountValue.decimalValue on a monetary tag must NOT coerce IBKR's
     UNSET / NaN / Infinity sentinel strings into a Decimal. Otherwise
     a 1.7976931348623157e+308 NetLiquidation lands on the user's
@@ -75,7 +81,7 @@ def test_account_value_decimal_value_rejects_unset_sentinel(sentinel: str):
     assert av.decimalValue is None, f"sentinel {sentinel!r} must coerce to None"
 
 
-def test_account_value_decimal_value_passes_through_real_amount():
+def test_account_value_decimal_value_passes_through_real_amount() -> None:
     """The companion positive path — a real currency string still
     survives the sentinel filter and lands as a Decimal."""
     av = AccountValue(
@@ -88,7 +94,7 @@ def test_account_value_decimal_value_passes_through_real_amount():
     assert av.decimalValue == Decimal("123456.78")
 
 
-def test_account_value_decimal_value_none_for_non_monetary_tag():
+def test_account_value_decimal_value_none_for_non_monetary_tag() -> None:
     """Non-monetary tags (e.g. ``AccountType``, ``Leverage``) return
     None from ``decimalValue`` even when the value parses as a number.
     The whitelist ``MONETARY_ACCOUNT_VALUE_TAGS`` is the single source
@@ -121,7 +127,7 @@ def test_account_value_decimal_value_none_for_non_monetary_tag():
         Decimal("-Infinity"),
     ],
 )
-def test_to_decimal_filters_nan_and_infinity(bad):
+def test_to_decimal_filters_nan_and_infinity(bad: float | Decimal) -> None:
     """``finiteDecimal`` must coerce NaN / Infinity to None on both the
     float and Decimal input branches. The trap is ``Decimal('NaN')``
     being silently truthy — ``if order.lmtPrice:`` returns True on NaN
@@ -130,7 +136,7 @@ def test_to_decimal_filters_nan_and_infinity(bad):
     assert finiteDecimal(bad) is None
 
 
-def test_to_decimal_real_float_still_passes_via_str():
+def test_to_decimal_real_float_still_passes_via_str() -> None:
     """The companion positive path — a real float still goes through
     ``str()`` so binary-float imprecision is bounded.
     """
@@ -138,7 +144,7 @@ def test_to_decimal_real_float_still_passes_via_str():
     assert finiteDecimal(50.5) == Decimal("50.5")
 
 
-def test_order_post_init_filters_decimal_nan_input():
+def test_order_post_init_filters_decimal_nan_input() -> None:
     """An ``Order`` constructed with ``Decimal('NaN')`` on a Decimal
     field must NOT keep the NaN — ``__post_init__`` re-runs
     ``finiteDecimal`` even on pre-coerced Decimal inputs so a stray NaN
@@ -148,27 +154,31 @@ def test_order_post_init_filters_decimal_nan_input():
     assert order.lmtPrice is None
 
 
-def test_order_post_init_filters_float_nan_input():
+def test_order_post_init_filters_float_nan_input() -> None:
     """Same trap from the float side. ``Order(lmtPrice=float('nan'))``
     must produce ``lmtPrice is None``, not ``Decimal('NaN')``.
     """
-    order = Order(orderType="LMT", lmtPrice=float("nan"))
+    # Deliberately ill-typed: Order coerces a float price at run time.
+    order = Order(orderType="LMT", lmtPrice=float("nan"))  # type: ignore[arg-type]
     assert order.lmtPrice is None
 
 
-def test_order_post_init_filters_float_infinity_input():
+def test_order_post_init_filters_float_infinity_input() -> None:
     """``float('inf')`` is the third trap variant; same expected outcome."""
-    order = Order(orderType="LMT", trailingPercent=float("inf"))
+    # Deliberately ill-typed: Order coerces a float at run time.
+    order = Order(orderType="LMT", trailingPercent=float("inf"))  # type: ignore[arg-type]
     assert order.trailingPercent is None
 
 
 @pytest.mark.parametrize(
     "nan", [Decimal("sNaN"), Decimal("-sNaN"), "sNaN", Decimal("NaN"), "nan"]
 )
-def test_a_nan_is_unset_where_infinity_is_kept(nan):
+def test_a_nan_is_unset_where_infinity_is_kept(nan: Decimal | str) -> None:
     """competeAgainstBestOffset keeps +Infinity, but a NaN, signaling ones
     included (which raise when compared), is unset there as anywhere."""
-    assert Order(competeAgainstBestOffset=nan).competeAgainstBestOffset is None
+    # Deliberately ill-typed: Order coerces a str at run time.
+    order = Order(competeAgainstBestOffset=nan)  # type: ignore[arg-type]
+    assert order.competeAgainstBestOffset is None
 
 
 # ---------------------------------------------------------------------------
@@ -176,7 +186,7 @@ def test_a_nan_is_unset_where_infinity_is_kept(nan):
 # ---------------------------------------------------------------------------
 
 
-def test_pending_commission_reports_evicts_oldest_at_cap():
+def test_pending_commission_reports_evicts_oldest_at_cap() -> None:
     """``_pendingCommissionReports`` caps at ``_MAX_PENDING_COMMISSION_REPORTS``
     with FIFO eviction. An unbounded stream of orphan commission
     reports (cross-client / startup-replay) must not grow the map
@@ -202,7 +212,7 @@ def test_pending_commission_reports_evicts_oldest_at_cap():
     assert "orphan-new" in ib.wrapper._pendingCommissionReports
 
 
-def test_pending_commission_reports_is_ordered_dict():
+def test_pending_commission_reports_is_ordered_dict() -> None:
     """The eviction order depends on insertion-order semantics.
     ``OrderedDict`` is the contract; a future refactor swapping to
     ``dict`` would still preserve insertion order but silently lose
@@ -252,7 +262,7 @@ _TRANSFORMED_FIELDS = (
 )
 
 
-def test_order_state_transform_covers_outsidertch_variants():
+def test_order_state_transform_covers_outsidertch_variants() -> None:
     """``OrderState.transform`` must touch every margin field — the
     9 regular + 9 OutsideRTH + 3 commission variants. We pass a
     transformer that tags each input with its position, then assert
@@ -260,7 +270,7 @@ def test_order_state_transform_covers_outsidertch_variants():
     """
     seen: list[str] = []
 
-    def tagging_transformer(value):
+    def tagging_transformer(value: OrderStateValue) -> str:
         seen.append("touched")
         return f"T<{value}>"
 
@@ -304,7 +314,7 @@ def test_order_state_transform_covers_outsidertch_variants():
     assert len(seen) == len(_TRANSFORMED_FIELDS)
 
 
-def test_order_state_numeric_converts_outsidertch_margins():
+def test_order_state_numeric_converts_outsidertch_margins() -> None:
     """End-to-end: ``state.numeric()`` must convert OutsideRTH margins
     to floats just like the regular margins. Earlier versions of the
     library silently left the OutsideRTH fields as raw wire strings.
@@ -320,7 +330,7 @@ def test_order_state_numeric_converts_outsidertch_margins():
     assert numeric.maintMarginAfterOutsideRTH == 300.75
 
 
-def test_order_state_numeric_is_an_order_state_numeric():
+def test_order_state_numeric_is_an_order_state_numeric() -> None:
     """As annotated, so its repr and the commission alias's warning name
     it, and isinstance tells it from the string-valued state."""
     numeric = OrderState(initMarginBefore="1.5", status="Submitted").numeric()
@@ -334,7 +344,7 @@ def test_order_state_numeric_is_an_order_state_numeric():
 # ---------------------------------------------------------------------------
 
 
-def test_tick_option_computation_vega_theta_sentinel_maps_to_none():
+def test_tick_option_computation_vega_theta_sentinel_maps_to_none() -> None:
     """IBKR uses ``-2`` to mark "not yet computed" for vega and theta.
     A prior tautology of the form ``vega if vega != -2 else -2``
     leaked the sentinel into ``OptionComputation`` where user code
@@ -364,7 +374,8 @@ def test_tick_option_computation_vega_theta_sentinel_maps_to_none():
     # ``set_result`` pops the settled request from the registry, so the
     # future on the original ``Request`` is the source of truth.
     assert request.settled
-    comp: OptionComputation = request.future.result()
+    comp = request.future.result()
+    assert comp is not None
     assert comp.vega is None, f"vega sentinel must map to None, got {comp.vega!r}"
     assert comp.theta is None, f"theta sentinel must map to None, got {comp.theta!r}"
     # Sanity — non-sentinel greeks survived.
@@ -372,7 +383,7 @@ def test_tick_option_computation_vega_theta_sentinel_maps_to_none():
     assert comp.gamma == 0.05
 
 
-def test_tick_option_computation_other_sentinels_still_map_to_none():
+def test_tick_option_computation_other_sentinels_still_map_to_none() -> None:
     """The other sentinels on this callback — ``-1`` for impliedVol /
     optPrice / pvDividend / undPrice and ``-2`` for delta / gamma —
     were correct before the v3.0 sweep too, but we lock them here so a
@@ -397,7 +408,8 @@ def test_tick_option_computation_other_sentinels_still_map_to_none():
         undPrice=-1,
     )
 
-    comp: OptionComputation = request.future.result()
+    comp = request.future.result()
+    assert comp is not None
     assert comp.impliedVol is None
     assert comp.delta is None
     assert comp.optPrice is None
@@ -414,7 +426,7 @@ def test_tick_option_computation_other_sentinels_still_map_to_none():
 # ---------------------------------------------------------------------------
 
 
-def test_watchdog_probe_contract_is_per_instance():
+def test_watchdog_probe_contract_is_per_instance() -> None:
     """``Watchdog.probeContract`` uses ``field(default_factory=...)``
     in v3.0. A class-level mutable default would mean every Watchdog
     instance shared the same Forex object, so mutating probeContract
@@ -433,7 +445,7 @@ def test_watchdog_probe_contract_is_per_instance():
     assert w2.probeContract.symbol == "EUR"
 
 
-def test_watchdog_probe_contract_defaults_to_eurusd_forex():
+def test_watchdog_probe_contract_defaults_to_eurusd_forex() -> None:
     """The default probeContract is still the conventional ``EUR/USD``
     Forex — a high-liquidity, always-on instrument that's safe to use
     as a TWS liveness probe.
@@ -450,7 +462,7 @@ def test_watchdog_probe_contract_defaults_to_eurusd_forex():
 # ---------------------------------------------------------------------------
 
 
-def test_head_timestamp_zone_info_not_found_surfaces_as_request_error():
+def test_head_timestamp_zone_info_not_found_surfaces_as_request_error() -> None:
     """A timezone the host doesn't know makes ``parseIBDatetime`` raise a
     ``ValueError`` naming it, like any other unreadable part of an IB
     datetime, and the awaiter on ``reqHeadTimeStampAsync`` sees that error
@@ -469,7 +481,7 @@ def test_head_timestamp_zone_info_not_found_surfaces_as_request_error():
         request.future.result()
 
 
-def test_head_timestamp_value_error_still_surfaces_as_request_error():
+def test_head_timestamp_value_error_still_surfaces_as_request_error() -> None:
     """The ``ValueError`` branch still works — malformed datetimes
     that ``parseIBDatetime`` rejects with ``ValueError`` must continue
     to wake the awaiter with the error.
@@ -485,7 +497,7 @@ def test_head_timestamp_value_error_still_surfaces_as_request_error():
         request.future.result()
 
 
-def test_head_timestamp_success_path_resolves_with_datetime():
+def test_head_timestamp_success_path_resolves_with_datetime() -> None:
     """The success path stays intact — a parsable wire string lands
     the resolved datetime on the awaiter's future.
     """
@@ -497,6 +509,7 @@ def test_head_timestamp_success_path_resolves_with_datetime():
 
     assert request.future.done()
     result = request.future.result()
+    assert result is not None
     # ``_normalizeDatetime`` returns a tz-aware datetime.
     assert result.year == 2022
     assert result.month == 11
@@ -508,7 +521,7 @@ def test_head_timestamp_success_path_resolves_with_datetime():
 # ---------------------------------------------------------------------------
 
 
-def test_to_decimal_math_nan_vs_decimal_nan_equivalent():
+def test_to_decimal_math_nan_vs_decimal_nan_equivalent() -> None:
     """Both ``math.nan`` and ``Decimal('NaN')`` are NaN-shaped; both
     must coerce to None. Locks the symmetry between the two input
     branches of ``finiteDecimal``.
@@ -524,6 +537,7 @@ def test_to_decimal_math_nan_vs_decimal_nan_equivalent():
 # ---------------------------------------------------------------------------
 
 import warnings
+from typing import Never
 
 import ib_async.ibcontroller as ibc_mod
 from ib_async._pb import (
@@ -542,7 +556,7 @@ from tests._helpers import _captureSend, _decodeProtoFrame, _ibAtVersion, inject
 # ---------------------------------------------------------------------------
 
 
-def test_request_fa_rejects_profile_faData():
+def test_request_fa_rejects_profile_faData() -> None:
     """IBKR no longer supports FA profiles (faData=2). ``requestFA`` must
     refuse the request without putting anything on the wire, which no
     server would answer.
@@ -555,7 +569,7 @@ def test_request_fa_rejects_profile_faData():
     assert sent == []
 
 
-def test_replace_fa_rejects_profile_faData():
+def test_replace_fa_rejects_profile_faData() -> None:
     """Same rule on the replaceFA path."""
     ib = _ibAtVersion(MAX_CLIENT_VER)
     sent = _captureSend(ib)
@@ -564,7 +578,7 @@ def test_replace_fa_rejects_profile_faData():
     assert sent == []
 
 
-def test_request_fa_still_accepts_groups_faData():
+def test_request_fa_still_accepts_groups_faData() -> None:
     """The companion positive path — ``faData=1`` (Groups) still goes
     out. Only Profiles (2) was dropped.
     """
@@ -582,7 +596,7 @@ def test_request_fa_still_accepts_groups_faData():
 # ---------------------------------------------------------------------------
 
 
-def test_place_order_volatility_clear_applies_on_proto_path():
+def test_place_order_volatility_clear_applies_on_proto_path() -> None:
     """For a non-VOL order, ``placeOrder`` must reset ``order.volatility``
     to the v3 unset value (``None``) BEFORE the protobuf-gated branch — so
     the proto converter's ``_isValidFloat`` guard skips the field. If the
@@ -596,7 +610,7 @@ def test_place_order_volatility_clear_applies_on_proto_path():
     contract = ibi.Stock("AAPL", "SMART", "USD")
     order = ibi.LimitOrder("BUY", 100, 50.5)
     # IBKR back-populated this on a prior open-orders snapshot.
-    order.volatility = 0.42
+    order.volatility = Decimal("0.42")
     assert order.orderType == "LMT"  # not a VOL order
 
     ib.client.placeOrder(orderId=42, contract=contract, order=order)
@@ -606,7 +620,7 @@ def test_place_order_volatility_clear_applies_on_proto_path():
     assert order.volatility is None
 
 
-def test_place_order_volatility_preserved_for_vol_orders():
+def test_place_order_volatility_preserved_for_vol_orders() -> None:
     """The companion path: VOL-family order types KEEP their volatility
     field. The clear is conditioned on ``not orderType.startswith("VOL")``.
     """
@@ -616,10 +630,10 @@ def test_place_order_volatility_preserved_for_vol_orders():
     contract = ibi.Stock("AAPL", "SMART", "USD")
     order = ibi.LimitOrder("BUY", 100, 50.5)
     order.orderType = "VOL"
-    order.volatility = 0.42
+    order.volatility = Decimal("0.42")
 
     ib.client.placeOrder(orderId=42, contract=contract, order=order)
-    assert order.volatility == 0.42  # preserved
+    assert order.volatility == Decimal("0.42")  # preserved
 
 
 # ---------------------------------------------------------------------------
@@ -627,7 +641,7 @@ def test_place_order_volatility_preserved_for_vol_orders():
 # ---------------------------------------------------------------------------
 
 
-def test_ib_disconnect_fires_connection_closed_exactly_once():
+def test_ib_disconnect_fires_connection_closed_exactly_once() -> None:
     """``IB.disconnect`` delegates to ``client.disconnect``, which is the
     single voluntary teardown path. If ``IB.disconnect`` ALSO called
     ``wrapper.connectionClosed`` directly, the callback would fire
@@ -642,7 +656,7 @@ def test_ib_disconnect_fires_connection_closed_exactly_once():
     calls: list[None] = []
     original = ib.wrapper.connectionClosed
 
-    def counter():
+    def counter() -> None:
         calls.append(None)
         original()
 
@@ -652,7 +666,7 @@ def test_ib_disconnect_fires_connection_closed_exactly_once():
     assert len(calls) == 1, f"connectionClosed must fire exactly once, got {len(calls)}"
 
 
-def test_ib_disconnect_no_op_when_already_disconnected():
+def test_ib_disconnect_no_op_when_already_disconnected() -> None:
     """``IB.disconnect`` returns early when ``client.isConnected()`` is
     False. No teardown side effects, no callback fires.
     """
@@ -698,7 +712,7 @@ def _openToCancel(
         "cancelHistoricalTicks",
     ],
 )
-def test_cancel_async_method_settles_in_flight_future(cancel_name: str):
+def test_cancel_async_method_settles_in_flight_future(cancel_name: str) -> None:
     """Each cancel-async method must call ``requests.cancel(ReqIdKey(...))``
     so the matching ``reqXxxAsync`` future raises ``CancelledError``
     instead of hanging forever. A naive implementation sends the wire
@@ -723,12 +737,13 @@ def test_cancel_async_method_settles_in_flight_future(cancel_name: str):
     assert ReqIdKey(reqId) not in ib.wrapper.requests
 
 
-def test_cancel_async_on_unknown_req_id_is_idempotent():
+def test_cancel_async_on_unknown_req_id_is_idempotent() -> None:
     """``requests.cancel`` is idempotent — a cancel for a reqId that
     was never opened (or has already settled) must not raise.
     """
     ib = ibi.IB()
-    ib.client.cancelHeadTimeStamp = lambda _reqId: None  # type: ignore[method-assign]
+    # setattr: an instance attribute replaces the method on this client only.
+    setattr(ib.client, "cancelHeadTimeStamp", lambda _reqId: None)
     # Should not raise — no in-flight request for this reqId.
     ib.cancelHeadTimeStamp(99999)
 
@@ -738,7 +753,7 @@ def test_cancel_async_on_unknown_req_id_is_idempotent():
 # ---------------------------------------------------------------------------
 
 
-async def test_req_tickers_async_closes_subs_on_gather_raise():
+async def test_req_tickers_async_closes_subs_on_gather_raise() -> None:
     """``reqTickersAsync`` runs ``await gather(*futures)`` inside a
     ``try`` block; the ``finally`` closes every snapshot subscription
     that was registered for the call. If cleanup lived inline after
@@ -751,7 +766,7 @@ async def test_req_tickers_async_closes_subs_on_gather_raise():
     ib.client.connState = ib.client.CONNECTED
     ib.client._apiReady = True  # getReqId / isReady gates
     # Stub the wire send so reqMktData doesn't try to hit a real socket.
-    ib.client.conn.sendMsg = lambda _msg: None  # type: ignore[method-assign]
+    setattr(ib.client.conn, "sendMsg", lambda _msg: None)
 
     contracts = [
         ibi.Stock("AAPL", conId=265598),
@@ -789,7 +804,7 @@ async def test_req_tickers_async_closes_subs_on_gather_raise():
 # ---------------------------------------------------------------------------
 
 
-async def test_ibc_monitor_async_breaks_on_stdout_read_exception():
+async def test_ibc_monitor_async_breaks_on_stdout_read_exception() -> None:
     """``IBC.monitorAsync`` must catch arbitrary stdout-read failures
     and exit the loop cleanly. Without this guard a transient stdout
     transport failure (e.g. a decode raising on garbled bytes) would
@@ -800,20 +815,20 @@ async def test_ibc_monitor_async_breaks_on_stdout_read_exception():
     ibc = IBC(twsVersion=974, gateway=True)
 
     class FlakyStdout:
-        async def readline(self):
+        async def readline(self) -> Never:
             raise OSError("simulated transport read failure")
 
     class FlakyProc:
         stdout = FlakyStdout()
         pid = 12345
 
-        async def wait(self):
+        async def wait(self) -> int:
             return 0
 
-        def terminate(self):
+        def terminate(self) -> None:
             pass
 
-        def kill(self):
+        def kill(self) -> None:
             pass
 
     ibc._proc = FlakyProc()  # type: ignore[assignment]
@@ -822,7 +837,7 @@ async def test_ibc_monitor_async_breaks_on_stdout_read_exception():
     await asyncio.wait_for(ibc.monitorAsync(), timeout=2)
 
 
-async def test_ibc_monitor_async_drains_garbled_bytes_with_replace_decode():
+async def test_ibc_monitor_async_drains_garbled_bytes_with_replace_decode() -> None:
     """The decode in ``monitorAsync`` uses ``errors="replace"`` so
     garbled bytes flow through as replacement characters instead of
     crashing the loop on a UnicodeDecodeError.
@@ -831,10 +846,10 @@ async def test_ibc_monitor_async_drains_garbled_bytes_with_replace_decode():
     ibc = IBC(twsVersion=974, gateway=True)
 
     class _GarbledStdout:
-        def __init__(self):
+        def __init__(self) -> None:
             self._lines = [b"\xff\xfe garbled \x80\x81 bytes\n", b""]  # then EOF
 
-        async def readline(self):
+        async def readline(self) -> bytes:
             if self._lines:
                 return self._lines.pop(0)
             return b""
@@ -843,13 +858,13 @@ async def test_ibc_monitor_async_drains_garbled_bytes_with_replace_decode():
         stdout = _GarbledStdout()
         pid = 1
 
-        async def wait(self):
+        async def wait(self) -> int:
             return 0
 
-        def terminate(self):
+        def terminate(self) -> None:
             pass
 
-        def kill(self):
+        def kill(self) -> None:
             pass
 
     ibc._proc = _Proc()  # type: ignore[assignment]
@@ -863,7 +878,7 @@ async def test_ibc_monitor_async_drains_garbled_bytes_with_replace_decode():
 # ---------------------------------------------------------------------------
 
 
-async def test_ibc_terminate_async_escalates_to_sigkill_on_timeout():
+async def test_ibc_terminate_async_escalates_to_sigkill_on_timeout() -> None:
     """``IBC.terminateAsync`` caps SIGTERM at 20s; on timeout it
     escalates to SIGKILL with another 10s ceiling. An unbounded wait
     would let a hung TWS during the daily reset block the Watchdog
@@ -879,16 +894,16 @@ async def test_ibc_terminate_async_escalates_to_sigkill_on_timeout():
     class _HungProc:
         pid = 1
 
-        async def wait(self):
+        async def wait(self) -> int:
             # Real implementation would block; we never let it run
             # because asyncio.wait_for is stubbed to raise TimeoutError.
             await asyncio.sleep(60)
             return 0
 
-        def terminate(self):
+        def terminate(self) -> None:
             calls["terminate"] += 1
 
-        def kill(self):
+        def kill(self) -> None:
             calls["kill"] += 1
 
     ibc._proc = _HungProc()  # type: ignore[assignment]
@@ -900,7 +915,7 @@ async def test_ibc_terminate_async_escalates_to_sigkill_on_timeout():
 
     real_wait_for = asyncio.wait_for
 
-    async def fake_wait_for(awaitable, timeout):
+    async def fake_wait_for(awaitable: Awaitable[int], timeout: float) -> Never:
         calls["wait_for_calls"] += 1
         wait_for_timeouts.append(timeout)
         # Cancel the awaitable so it doesn't leak.
@@ -926,7 +941,7 @@ async def test_ibc_terminate_async_escalates_to_sigkill_on_timeout():
     assert ibc._proc is None
 
 
-async def test_ibc_terminate_async_no_op_when_no_proc():
+async def test_ibc_terminate_async_no_op_when_no_proc() -> None:
     """``IBC.terminateAsync`` is a no-op when ``_proc`` is None — it
     must not raise or accidentally invoke terminate/kill on the
     sentinel.
@@ -942,7 +957,7 @@ async def test_ibc_terminate_async_no_op_when_no_proc():
 # ---------------------------------------------------------------------------
 
 
-def test_commission_report_canonical_name_is_commission_and_fees():
+def test_commission_report_canonical_name_is_commission_and_fees() -> None:
     """``commissionAndFees`` is the canonical IBKR-aligned field name
     in v3.0. The legacy ``commission`` attribute still works but emits
     ``DeprecationWarning``; the canonical access does not.
@@ -955,7 +970,7 @@ def test_commission_report_canonical_name_is_commission_and_fees():
         assert report.commissionAndFees == Decimal("1.25")
 
 
-def test_commission_report_legacy_read_emits_deprecation_warning():
+def test_commission_report_legacy_read_emits_deprecation_warning() -> None:
     """``report.commission`` (read) emits ``DeprecationWarning`` but
     returns the canonical value.
     """
@@ -965,23 +980,28 @@ def test_commission_report_legacy_read_emits_deprecation_warning():
     assert value == Decimal("1.25")
 
 
-def test_commission_report_legacy_write_emits_deprecation_warning():
+def test_commission_report_legacy_write_emits_deprecation_warning() -> None:
     """``report.commission = X`` emits ``DeprecationWarning`` and routes
     the write to ``commissionAndFees``.
     """
     report = ibi.CommissionReport()
     with pytest.warns(DeprecationWarning, match="commissionAndFees"):
-        report.commission = Decimal("2.50")
+        # Deliberately ill-typed: commission is declared a ClassVar so it is
+        # not a field, and its descriptor takes the write on an instance.
+        report.commission = Decimal("2.50")  # type: ignore[misc]
     assert report.commissionAndFees == Decimal("2.50")
 
 
 @pytest.mark.parametrize("cls", [ibi.CommissionReport, OrderState])
-def test_commission_is_no_constructor_keyword(cls):
+def test_commission_is_no_constructor_keyword(
+    cls: type[ibi.CommissionReport] | type[OrderState],
+) -> None:
     """The constructor takes ``commissionAndFees`` alone: ``commission``
     is not a field, so ``fields()`` and ``dataclasses.replace`` never see
     it (or its warning)."""
     with pytest.raises(TypeError, match="commission"):
-        cls(commission=Decimal("3.75"))
+        # Deliberately ill-typed: the constructor refuses this keyword.
+        cls(commission=Decimal("3.75"))  # type: ignore[call-arg]
     assert "commission" not in {f.name for f in dataclasses.fields(cls)}
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -990,16 +1010,28 @@ def test_commission_is_no_constructor_keyword(cls):
     assert changed.commissionAndFees == Decimal(1)
 
 
-@pytest.mark.parametrize("cls", [OrderState, OrderStateNumeric])
-def test_order_state_commission_alias_round_trips(cls):
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda: OrderState(commissionAndFees=Decimal("5.00")),
+        # The numeric type holds its amounts as floats.
+        lambda: OrderStateNumeric(commissionAndFees=5.0),
+    ],
+    ids=["OrderState", "OrderStateNumeric"],
+)
+def test_order_state_commission_alias_round_trips(
+    make: Callable[[], OrderState],
+) -> None:
     """``OrderState`` (and its numeric helper type) has the same
     deprecation alias, naming its own class; read and write flow through
     to ``commissionAndFees``."""
-    state = cls(commissionAndFees=Decimal("5.00"))
-    with pytest.warns(DeprecationWarning, match=f"^{cls.__name__}.commission"):
+    state = make()
+    name = type(state).__name__
+    with pytest.warns(DeprecationWarning, match=f"^{name}.commission"):
         assert state.commission == Decimal("5.00")
-    with pytest.warns(DeprecationWarning, match=f"^{cls.__name__}.commission"):
-        state.commission = Decimal("6.00")
+    with pytest.warns(DeprecationWarning, match=f"^{name}.commission"):
+        # Deliberately ill-typed, as for CommissionReport above.
+        state.commission = Decimal("6.00")  # type: ignore[misc]
     assert state.commissionAndFees == Decimal("6.00")
 
 
@@ -1083,7 +1115,7 @@ _UNSET_DOUBLE_TEXT = "1.7976931348623157E308"
 )
 def test_order_status_decimal_fields_round_trip(
     values: OrderStatus_pb2.OrderStatus, expected: dict[str, Decimal | None]
-):
+) -> None:
     """The OrderStatus message's Decimal-typed fields land on
     ``Trade.orderStatus`` through ``safe_decimal``. Absent and UNSET
     sentinel inputs become ``None`` rather than NaN or 1.8e308.
@@ -1121,7 +1153,7 @@ def test_order_status_decimal_fields_round_trip(
 # ---------------------------------------------------------------------------
 
 
-def test_server_order_decimal_fields_round_trip_via_proto_open_order():
+def test_server_order_decimal_fields_round_trip_via_proto_open_order() -> None:
     """Receive-side ``openOrder`` must populate ``Trade.serverOrder`` with
     proper ``Decimal`` instances on every Decimal-typed Order field, not
     coincidentally-equal floats.
@@ -1170,7 +1202,7 @@ def test_server_order_decimal_fields_round_trip_via_proto_open_order():
 # ---------------------------------------------------------------------------
 
 
-def test_create_order_proto_exhaustive_parity_round_trip():
+def test_create_order_proto_exhaustive_parity_round_trip() -> None:
     """Build an ``Order`` with every commonly-set non-default field
     populated, encode via ``createOrderProto``, confirm the serialized
     proto is non-empty, then decode back through ``createOrder`` and

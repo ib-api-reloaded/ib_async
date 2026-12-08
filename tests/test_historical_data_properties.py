@@ -24,7 +24,9 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 import ib_async as ibi
+from ib_async.datarequests import HistoricalTicksData
 from ib_async.util import getLoop
+from tests._helpers import wireBar
 from tests._property import examples
 from tests._sim import CONTRACT, Ask, SimulatedTws
 
@@ -35,13 +37,15 @@ prices = st.decimals(Decimal(1), Decimal(500), places=2)
 
 
 def bar(epoch: int, close: Decimal) -> ibi.BarData:
-    return ibi.BarData(
-        date=str(epoch),
-        open=close,
-        high=close,
-        low=close,
-        close=close,
-        volume=Decimal(10),
+    return wireBar(
+        str(epoch),
+        ibi.BarData(
+            open=close,
+            high=close,
+            low=close,
+            close=close,
+            volume=Decimal(10),
+        ),
     )
 
 
@@ -135,7 +139,7 @@ HistoricalTicks = (
 
 
 def sendTicks(
-    tws: SimulatedTws, ask: Ask, kind: str, times: list[int], done: bool
+    tws: SimulatedTws[None], ask: Ask, kind: str, times: list[int], done: bool
 ) -> HistoricalTicks:
     """Send one chunk of ticks of ``kind`` at ``times`` and return them."""
     if kind == "TRADES":
@@ -164,7 +168,9 @@ def sendTicks(
     chunks=st.lists(st.integers(0, 4), min_size=1, max_size=4),
 )
 @examples()
-def test_historical_ticks_arrive_in_chunks(kind: str, chunks: list[int]) -> None:
+def test_historical_ticks_arrive_in_chunks(
+    kind: HistoricalTicksData, chunks: list[int]
+) -> None:
     tws = SimulatedTws(getLoop())
     task = tws.start(
         tws.ib.reqHistoricalTicksAsync(
@@ -184,7 +190,7 @@ def test_historical_ticks_arrive_in_chunks(kind: str, chunks: list[int]) -> None
     assert task.result() == sent
 
 
-def test_cancel_historical_ticks_sends_one_cancel():
+def test_cancel_historical_ticks_sends_one_cancel() -> None:
     tws = SimulatedTws(getLoop())
     task = tws.start(
         tws.ib.reqHistoricalTicksAsync(
@@ -192,6 +198,7 @@ def test_cancel_historical_ticks_sends_one_cancel():
         )
     )
     ask = tws.asks[-1]
+    assert ask.reqId is not None
     tws.ib.cancelHistoricalTicks(ask.reqId)
     tws.run()
     assert tws.cancels == [("cancelHistoricalTicks", ask.reqId)]
@@ -226,7 +233,7 @@ def test_unreadable_head_timestamp_fails_the_request(text: str) -> None:
     assert tws.cancels == [("cancelHeadTimeStamp", tws.asks[-1].reqId)]
 
 
-def test_cancelled_head_timestamp_request_sends_one_cancel():
+def test_cancelled_head_timestamp_request_sends_one_cancel() -> None:
     tws = SimulatedTws(getLoop())
     task = tws.start(tws.ib.reqHeadTimeStampAsync(CONTRACT, "TRADES", True, 1))
     task.cancel()

@@ -15,14 +15,21 @@ from ib_async import RealTimeBar, util
 
 pytest.importorskip("matplotlib")
 
+# Imported once the skip above has found matplotlib.
+from matplotlib.patches import Rectangle
+
 
 def _bar(prices: tuple[str, str, str, str]) -> RealTimeBar:
+    opening, high, low, closing = [Decimal(p) for p in prices]
     return RealTimeBar(
-        dt.datetime(2026, 12, 7, tzinfo=dt.UTC),
-        *[Decimal(p) for p in prices],
-        Decimal(1),
-        None,
-        1,
+        time=dt.datetime(2026, 12, 7, tzinfo=dt.UTC),
+        open=opening,
+        high=high,
+        low=low,
+        close=closing,
+        volume=Decimal(1),
+        wap=None,
+        count=1,
     )
 
 
@@ -35,9 +42,11 @@ def test_each_bar_is_a_candle_from_open_to_close() -> None:
 
     [axes] = figure.axes
     up, down = axes.patches
+    assert isinstance(up, Rectangle) and isinstance(down, Rectangle)
     assert (up.get_y(), up.get_height()) == (10.0, 2.0)
     assert (down.get_y(), down.get_height()) == (8.0, 4.0)
     assert up.get_facecolor()[:3] == (0.0, 0.0, 1.0)
     assert down.get_facecolor()[:3] == (1.0, 0.0, 0.0)
-    wicks = [tuple(line.get_ydata()) for line in axes.lines]
+    # barplot gives each wick its ydata as a tuple, which get_ydata returns.
+    wicks = [line.get_ydata() for line in axes.lines]
     assert wicks == [(9.0, 10.0), (13.0, 12.0), (7.0, 8.0), (12.5, 12.0)]

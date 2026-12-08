@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from zoneinfo import ZoneInfo
 
 import pytest
 
 import ib_async as ibi
+from ib_async._pb import HistoricalDataBar_pb2
+from ib_async._proto.historical import createBarData
 from ib_async._requests import ReqIdKey
 
 EASTERN = ZoneInfo("America/New_York")
@@ -43,7 +45,8 @@ def execution(ib: ibi.IB, s: str) -> datetime:
 
 def bar(ib: ibi.IB, s: str) -> datetime:
     ib.wrapper.requests.historicalData.open(ReqIdKey(1))
-    received = ibi.BarData(date=s)
+    # The decoder delivers the date as the wire text.
+    received = createBarData(HistoricalDataBar_pb2.HistoricalDataBar(date=s))
     ib.wrapper.historicalData(1, received)
     assert isinstance(received.date, datetime)
     return received.date
@@ -67,21 +70,23 @@ def news(ib: ibi.IB, s: str) -> datetime:
 PATHS: list[Callable[[ibi.IB, str], datetime]] = [execution, bar, headTimestamp, news]
 
 
-def ib(timezoneTWS: str = "", defaults: ZoneInfo = UTC) -> ibi.IB:
+def ib(timezoneTWS: str = "", defaults: tzinfo = UTC) -> ibi.IB:
     made = ibi.IB(defaults=ibi.IBDefaults(timezone=defaults))
     made.TimezoneTWS = timezoneTWS
     return made
 
 
 @pytest.mark.parametrize("path", PATHS)
-def test_zoneless_time_is_in_timezone_tws(path: Callable[[ibi.IB, str], datetime]):
+def test_zoneless_time_is_in_timezone_tws(
+    path: Callable[[ibi.IB, str], datetime],
+) -> None:
     assert path(ib("US/Eastern"), "20260509  09:30:00") == EASTERN_OPEN
 
 
 @pytest.mark.parametrize("path", PATHS)
 def test_zoneless_time_without_timezone_tws_is_in_the_default_zone(
     path: Callable[[ibi.IB, str], datetime],
-):
+) -> None:
     assert path(ib(defaults=EASTERN), "20260509  09:30:00") == EASTERN_OPEN
 
 
@@ -102,11 +107,11 @@ def test_zoneless_time_without_timezone_tws_is_in_the_default_zone(
 @pytest.mark.parametrize("timezoneTWS", ["", "Asia/Kolkata"])
 def test_time_with_a_zone_ignores_every_setting(
     path: Callable[[ibi.IB, str], datetime], s: str, timezoneTWS: str
-):
+) -> None:
     assert path(ib(timezoneTWS, defaults=LONDON), s) == EASTERN_OPEN
 
 
-def test_a_zone_name_ending_in_z_is_still_that_zone():
+def test_a_zone_name_ending_in_z_is_still_that_zone() -> None:
     """NZ is New Zealand, not a Z suffix."""
     parsed = ibi.util.parseIBDatetime("20260509 09:30:00 NZ")
     assert parsed == datetime(2026, 5, 9, 9, 30, tzinfo=ZoneInfo("NZ"))
@@ -115,7 +120,7 @@ def test_a_zone_name_ending_in_z_is_still_that_zone():
 @pytest.mark.parametrize("path", PATHS)
 def test_every_time_is_shown_in_the_default_zone(
     path: Callable[[ibi.IB, str], datetime],
-):
+) -> None:
     result = path(ib(defaults=LONDON), "20260509 09:30:00 US/Eastern")
     assert result.tzinfo is LONDON
     assert result.hour == 14

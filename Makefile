@@ -147,9 +147,10 @@ ruff:
 	$(PYTHON) scripts/generate_datarequests.py --check
 	$(PYTHON) scripts/check_wire_fields.py --check
 
-# tests/typecheck_*.py are static pins: mypy checks them, pytest never runs them.
+# The library and the tests; tests/typecheck_*.py are static pins that mypy
+# checks and pytest never runs.
 typecheck:
-	uv run mypy --pretty ib_async/ tests/typecheck_empty_values.py
+	uv run mypy --pretty --explicit-package-bases ib_async/ tests/
 
 prettier:
 	$(PRETTIER_FILES) | xargs -0 $(PRETTIER) --check
@@ -189,7 +190,7 @@ EXAMPLES := uv run --group examples
 examples-check:
 	uv run ruff check examples/
 	uv run ruff format --check examples/
-	$(EXAMPLES) mypy --pretty examples/programs/
+	$(EXAMPLES) mypy --pretty examples/programs/ examples/gui/
 	$(EXAMPLES) marimo check --strict examples/notebooks/
 	$(PYTHON) scripts/check_marimo.py examples/notebooks/*.py
 	for program in examples/programs/*.py; do \

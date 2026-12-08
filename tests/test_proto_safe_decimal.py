@@ -38,11 +38,11 @@ from ib_async._proto.safe import safe_decimal
         "12abc",
     ],
 )
-def test_safe_decimal_returns_none_on_garbage_input(value):
+def test_safe_decimal_returns_none_on_garbage_input(value: str | None) -> None:
     assert safe_decimal(value) is None
 
 
-def test_safe_decimal_is_falsy_on_unset_so_if_checks_work():
+def test_safe_decimal_is_falsy_on_unset_so_if_checks_work() -> None:
     # The whole point of ``Decimal | None`` instead of ``Decimal('NaN')``
     # is that ``if price:`` correctly evaluates falsy on unset. Guard
     # against a future change that reverts to NaN-default and silently
@@ -67,5 +67,5 @@ def test_safe_decimal_is_falsy_on_unset_so_if_checks_work():
         ("9999999999999.999999", Decimal("9999999999999.999999")),
     ],
 )
-def test_safe_decimal_round_trips_clean_inputs(value, expected):
+def test_safe_decimal_round_trips_clean_inputs(value: str, expected: Decimal) -> None:
     assert safe_decimal(value) == expected

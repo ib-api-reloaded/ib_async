@@ -20,6 +20,8 @@ from __future__ import annotations
 import logging
 from decimal import Decimal
 
+import pytest
+
 import ib_async as ibi
 from ib_async._pb import (
     CommissionAndFeesReport_pb2,
@@ -36,7 +38,7 @@ from ib_async._requests import ReqIdKey, SingletonKey
 # ---------------------------------------------------------------------------
 
 
-def test_open_order_proto_creates_trade_via_existing_wrapper_path():
+def test_open_order_proto_creates_trade_via_existing_wrapper_path() -> None:
     ib = ibi.IB()
     ib.wrapper.clientId = 0
 
@@ -68,7 +70,7 @@ def test_open_order_proto_creates_trade_via_existing_wrapper_path():
     assert trade.orderStatus.status == "Submitted"
 
 
-def test_open_order_end_proto_settles_singleton_request():
+def test_open_order_end_proto_settles_singleton_request() -> None:
     ib = ibi.IB()
     # Open a singleton waiter for the openOrders accumulator.
     req = ib.wrapper.requests.openOrders.open(SingletonKey("openOrders"), container=[])
@@ -87,7 +89,7 @@ def test_open_order_end_proto_settles_singleton_request():
 # ---------------------------------------------------------------------------
 
 
-def test_order_status_proto_updates_existing_trade():
+def test_order_status_proto_updates_existing_trade() -> None:
     ib = ibi.IB()
     ib.wrapper.clientId = 0
 
@@ -127,7 +129,7 @@ def test_order_status_proto_updates_existing_trade():
 # ---------------------------------------------------------------------------
 
 
-def test_contract_data_proto_appends_to_request_registry():
+def test_contract_data_proto_appends_to_request_registry() -> None:
     ib = ibi.IB()
     req_id = 7
     req = ib.wrapper.requests.contractDetails.open(ReqIdKey(req_id), container=[])
@@ -146,6 +148,7 @@ def test_contract_data_proto_appends_to_request_registry():
     # accumulator container; future is settled by contractDetailsEnd.
     assert len(req.container) == 1
     details = req.container[0]
+    assert details.contract is not None
     assert details.contract.symbol == "AAPL"
     assert details.marketName == "NMS"
     assert details.minTick == Decimal("0.01")
@@ -157,7 +160,7 @@ def test_contract_data_proto_appends_to_request_registry():
 # ---------------------------------------------------------------------------
 
 
-def test_commission_report_proto_attaches_to_existing_fill():
+def test_commission_report_proto_attaches_to_existing_fill() -> None:
     ib = ibi.IB()
     ib.wrapper.clientId = 0
 
@@ -186,7 +189,7 @@ def test_commission_report_proto_attaches_to_existing_fill():
 # ---------------------------------------------------------------------------
 
 
-def test_execution_details_proto_lands_fill_on_trade():
+def test_execution_details_proto_lands_fill_on_trade() -> None:
     ib = ibi.IB()
     ib.wrapper.clientId = 0
 
@@ -231,7 +234,9 @@ def test_execution_details_proto_lands_fill_on_trade():
 # ---------------------------------------------------------------------------
 
 
-def test_unknown_canonical_msg_id_logs_and_drops(caplog):
+def test_unknown_canonical_msg_id_logs_and_drops(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     ib = ibi.IB()
     with caplog.at_level(logging.DEBUG, logger="ib_async.Decoder"):
         ib.client.decoder.processProtoBuf(9999, b"\x08\x01")
@@ -239,7 +244,7 @@ def test_unknown_canonical_msg_id_logs_and_drops(caplog):
     assert "protobuf msg 9999, 2 bytes (no handler)" in caplog.text
 
 
-def test_malformed_payload_logs_and_drops(caplog):
+def test_malformed_payload_logs_and_drops(caplog: pytest.LogCaptureFixture) -> None:
     ib = ibi.IB()
     # Random bytes won't parse as an OrderStatus proto.
     with caplog.at_level(logging.ERROR, logger="ib_async.Decoder"):

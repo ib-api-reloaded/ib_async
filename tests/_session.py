@@ -46,7 +46,7 @@ class Session:
 
     def __init__(self) -> None:
         self.ib = ibi.IB()
-        self.client: Client = self.ib.client
+        self.client: Client[None] = self.ib.client
         self.conn = RecordingConnection()
         self.client.conn = self.conn  # type: ignore[assignment]
         self.started = self.ended = 0

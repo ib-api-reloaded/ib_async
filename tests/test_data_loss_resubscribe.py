@@ -35,13 +35,13 @@ STREAMS = {
 }
 
 
-def _tws(resubscribe: bool = True) -> SimulatedTws:
+def _tws(resubscribe: bool = True) -> SimulatedTws[None]:
     tws = SimulatedTws(getLoop())
     tws.ib.resubscribeOnDataLoss = resubscribe
     return tws
 
 
-def _subscribeEverything(tws: SimulatedTws) -> None:
+def _subscribeEverything(tws: SimulatedTws[None]) -> None:
     ib = tws.ib
     ib.reqMktData(STOCK, "233", mktDataOptions=[ibi.TagValue("a", "b")])
     ib.reqTickByTickData(STOCK, "Last", 10, True)
@@ -54,7 +54,7 @@ def _subscribeEverything(tws: SimulatedTws) -> None:
     tws.run()
 
 
-def _open(tws: SimulatedTws) -> dict[str, Ask]:
+def _open(tws: SimulatedTws[None]) -> dict[str, Ask]:
     """The open stream requests, by kind (one each)."""
     asks = [a for a in tws.openAsks() if a.kind in STREAMS]
     found = {a.kind: a for a in asks}
@@ -62,7 +62,7 @@ def _open(tws: SimulatedTws) -> dict[str, Ask]:
     return found
 
 
-def _kindsSentSince(tws: SimulatedTws, count: int) -> list[str]:
+def _kindsSentSince(tws: SimulatedTws[None], count: int) -> list[str]:
     return [a.kind for a in tws.asks[count:]]
 
 

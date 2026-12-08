@@ -11,7 +11,7 @@ import pytest
 from ib_async.ibcontroller import IBC
 
 
-def test_macos_tws_version_keeps_its_period():
+def test_macos_tws_version_keeps_its_period() -> None:
     """macOS IBC takes the major version as installed, "10.19"; Windows
     and Linux take 1019. A float would turn 10.30 into "10.3"."""
     ibc = IBC(twsVersion="10.30", gateway=True, tradingMode="paper")
@@ -21,11 +21,11 @@ def test_macos_tws_version_keeps_its_period():
     assert "--mode=paper" in command
 
 
-def test_integer_tws_version():
+def test_integer_tws_version() -> None:
     assert "1030" in IBC(twsVersion=1030)._command()
 
 
-def test_the_tws_version_is_required():
+def test_the_tws_version_is_required() -> None:
     with pytest.raises(TypeError, match="twsVersion"):
         IBC(gateway=True)  # type: ignore[call-arg]
     for empty in (0, ""):
@@ -33,7 +33,9 @@ def test_the_tws_version_is_required():
             IBC(twsVersion=empty)
 
 
-def test_an_option_without_a_windows_switch_is_left_out_there(monkeypatch, caplog):
+def test_an_option_without_a_windows_switch_is_left_out_there(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
     """Warned of once, when the IBC is made: a Watchdog starts it again on
     every restart."""
     monkeypatch.setattr(sys, "platform", "win32")
@@ -48,13 +50,13 @@ def test_an_option_without_a_windows_switch_is_left_out_there(monkeypatch, caplo
 
 
 async def test_an_option_set_after_the_ibc_is_made_is_warned_of_at_start(
-    monkeypatch, caplog
-):
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
     """IBC is a plain dataclass, so an option may be set after it is made;
     a start warns of it then, once, however often a Watchdog restarts."""
     monkeypatch.setattr(sys, "platform", "win32")
 
-    async def started(*command, **kwargs):
+    async def started(*command: str, **kwargs: int) -> None:
         return None
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", started)

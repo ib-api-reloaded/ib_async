@@ -47,7 +47,7 @@ rows = st.lists(
 
 @given(rows=rows)
 @examples()
-def test_all_rows_and_values_kept(rows):
+def test_all_rows_and_values_kept(rows: list[Row]) -> None:
     frame = util.df(rows)
     assert frame.height == len(rows)
     if not rows:
@@ -61,7 +61,7 @@ def test_all_rows_and_values_kept(rows):
 
 @given(rows=rows, labels=st.permutations(["ratio", "name", "count"]))
 @examples()
-def test_labels_select_columns_in_order(rows, labels):
+def test_labels_select_columns_in_order(rows: list[Row], labels: list[str]) -> None:
     frame = util.df(rows, labels)
     assert frame.columns == labels
     assert frame.height == len(rows)

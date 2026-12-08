@@ -11,7 +11,7 @@ from ib_async.contract import TagValue
 OPTIONS = [TagValue("a", "1"), TagValue("b", "2")]
 
 
-def test_tuple_and_list_options_encode_identically():
+def test_tuple_and_list_options_encode_identically() -> None:
     contract = ibi.Stock("SPY", "SMART", "USD", conId=756733)
     asTuple = createMarketDataRequestProto(
         7, contract, "", False, False, marketDataOptions=tuple(OPTIONS)
@@ -23,12 +23,12 @@ def test_tuple_and_list_options_encode_identically():
     assert dict(asList.marketDataOptions) == {"a": "1", "b": "2"}
 
 
-def test_each_ib_gets_its_own_defaults():
+def test_each_ib_gets_its_own_defaults() -> None:
     first, second = ibi.IB(), ibi.IB()
     assert first.wrapper.defaults is not second.wrapper.defaults
 
 
-def test_options_reach_the_client_as_a_fresh_list():
+def test_options_reach_the_client_as_a_fresh_list() -> None:
     ib = ibi.IB()
     ib.client = MagicMock()
     ib.client.getReqId.return_value = 7

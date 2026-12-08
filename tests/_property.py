@@ -26,18 +26,18 @@ MACHINE_STEPS = 40
 PHASES = (Phase.explicit, Phase.reuse, Phase.generate, Phase.target, Phase.shrink)
 
 
-def examples(count: int = PROPERTY_EXAMPLES, **kwargs: int) -> settings:
+def examples(count: int = PROPERTY_EXAMPLES) -> settings:
     """Return settings for a property test.
 
     The test runs ``count`` examples at scale 1 and has no deadline.
     """
-    return settings(max_examples=count * SCALE, deadline=None, phases=PHASES, **kwargs)
+    return settings(max_examples=count * SCALE, deadline=None, phases=PHASES)
 
 
-def machine(**kwargs: int) -> settings:
+def machine() -> settings:
     """Return settings for a state machine.
 
     At scale 1 the machine does MACHINE_EXAMPLES runs of MACHINE_STEPS
     steps each. It has no deadline.
     """
-    return examples(MACHINE_EXAMPLES, stateful_step_count=MACHINE_STEPS, **kwargs)
+    return settings(examples(MACHINE_EXAMPLES), stateful_step_count=MACHINE_STEPS)

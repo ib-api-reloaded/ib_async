@@ -35,7 +35,7 @@ def _stock(conId: int) -> ibi.Stock:
 # ---- requests --------------------------------------------------------------
 
 
-async def test_disconnect_fails_inflight_request_futures():
+async def test_disconnect_fails_inflight_request_futures() -> None:
     ib = ibi.IB()
     req = ib.wrapper.requests.openOrders.open(SingletonKey("openOrders"))
     future = req.future
@@ -46,7 +46,7 @@ async def test_disconnect_fails_inflight_request_futures():
         future.result()
 
 
-async def test_disconnect_fails_reqid_keyed_request_futures():
+async def test_disconnect_fails_reqid_keyed_request_futures() -> None:
     ib = ibi.IB()
     req = ib.wrapper.requests.contractDetails.open(ReqIdKey(7))
     future = req.future
@@ -59,7 +59,7 @@ async def test_disconnect_fails_reqid_keyed_request_futures():
 # ---- subscriptions ---------------------------------------------------------
 
 
-def test_disconnect_closes_realtime_bars_subscription():
+def test_disconnect_closes_realtime_bars_subscription() -> None:
     ib = ibi.IB()
     contract = _stock(1)
     bars = RealTimeBarList()
@@ -73,7 +73,7 @@ def test_disconnect_closes_realtime_bars_subscription():
     assert ib.wrapper.subscriptions.get_sub(10) is None
 
 
-def test_disconnect_closes_scanner_subscription():
+def test_disconnect_closes_scanner_subscription() -> None:
     ib = ibi.IB()
     contract = _stock(1)
     dataList = ScanDataList()
@@ -86,7 +86,7 @@ def test_disconnect_closes_scanner_subscription():
     assert dataList.updateEvent.done() is True
 
 
-def test_disconnect_closes_mktdata_subscription_without_sending_cancel():
+def test_disconnect_closes_mktdata_subscription_without_sending_cancel() -> None:
     """The socket is gone — sub.close() must NOT try to send a cancel."""
     ib = ibi.IB()
     ib.client = MagicMock()
@@ -102,7 +102,7 @@ def test_disconnect_closes_mktdata_subscription_without_sending_cancel():
     assert sub.closed is True
 
 
-def test_disconnect_closes_pnl_subscription():
+def test_disconnect_closes_pnl_subscription() -> None:
     ib = ibi.IB()
     pnl = PnL(account="DU1", modelCode="")
     sub = PnLSub(
@@ -123,7 +123,7 @@ def test_disconnect_closes_pnl_subscription():
 # ---- pooled tickers --------------------------------------------------------
 
 
-def test_disconnect_sets_done_on_pooled_ticker_update_events():
+def test_disconnect_sets_done_on_pooled_ticker_update_events() -> None:
     """Closing every stream on disconnect ends every streamed Ticker, so
     each one's awaiters wake."""
     ib = ibi.IB()
@@ -142,7 +142,7 @@ def test_disconnect_sets_done_on_pooled_ticker_update_events():
 # ---- trades ----------------------------------------------------------------
 
 
-def test_disconnect_transitions_live_trade_to_nonterminal_disconnected():
+def test_disconnect_transitions_live_trade_to_nonterminal_disconnected() -> None:
     ib = ibi.IB()
     ib.wrapper.clientId = 0
     contract = _stock(1)
@@ -175,7 +175,7 @@ def test_disconnect_transitions_live_trade_to_nonterminal_disconnected():
     )
 
 
-def test_disconnect_does_not_overwrite_done_trade_status():
+def test_disconnect_does_not_overwrite_done_trade_status() -> None:
     ib = ibi.IB()
     ib.wrapper.clientId = 0
     contract = _stock(1)
@@ -193,7 +193,7 @@ def test_disconnect_does_not_overwrite_done_trade_status():
     assert trade.orderStatus.status == OrderStatus.Filled
 
 
-def test_disconnect_sets_done_on_every_trade_event():
+def test_disconnect_sets_done_on_every_trade_event() -> None:
     ib = ibi.IB()
     ib.wrapper.clientId = 0
     contract = _stock(1)
@@ -222,7 +222,7 @@ def test_disconnect_sets_done_on_every_trade_event():
 # ---- bulk teardown ---------------------------------------------------------
 
 
-def test_disconnect_clears_wrapper_state():
+def test_disconnect_clears_wrapper_state() -> None:
     ib = ibi.IB()
     ib.wrapper.requests.openOrders.open(SingletonKey("openOrders"))
     contract = _stock(1)

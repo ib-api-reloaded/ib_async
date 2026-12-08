@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import Generic, TypeVar
 
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
@@ -33,6 +34,8 @@ from ib_async.objects import AccountValue
 from ib_async.util import getLoop
 from tests._property import machine
 from tests._sim import Ask, SimulatedTws
+
+T = TypeVar("T")
 
 # A position row as (account, conId, position, average cost).
 PositionRow = tuple[str, int, Decimal | None, Decimal | None]
@@ -68,10 +71,10 @@ sizes = st.one_of(
 
 
 @dataclass
-class Pending:
+class Pending(Generic[T]):
     """A request the test started and the server has not finished."""
 
-    task: AccountFuture
+    task: asyncio.Future[T]
     ask: Ask
     account: str = ""
     rows: list[PositionRow] = field(default_factory=list)  # positions sent while open
@@ -97,9 +100,9 @@ class AccountState(RuleBasedStateMachine):
         self.portfolio: dict[
             tuple[str, int], tuple[Decimal | None, Decimal | None, Decimal | None]
         ] = {}
-        self.accountUpdates: Pending | None = None
-        self.positionsRequest: Pending | None = None
-        self.summaryRequest: Pending | None = None
+        self.accountUpdates: Pending[None] | None = None
+        self.positionsRequest: Pending[list[ibi.Position]] | None = None
+        self.summaryRequest: Pending[list[AccountValue]] | None = None
         self.multiAsks: list[Ask] = []  # finished model-level subscriptions
         self.summaryAsks: list[Ask] = []  # finished summary requests
         # The connection holds an answered summary subscription.
@@ -114,7 +117,7 @@ class AccountState(RuleBasedStateMachine):
         ib.updatePortfolioEvent += lambda p: self._count("portfolio")
 
     @property
-    def ib(self) -> ibi.IB:
+    def ib(self) -> ibi.IB[None]:
         return self.tws.ib
 
     def _count(self, name: str) -> None:
@@ -143,13 +146,17 @@ class AccountState(RuleBasedStateMachine):
         self.accountUpdates = None
 
     @rule(account=accounts, tag=tags, currency=currencies, value=values)
-    def send_account_value(self, account, tag, currency, value) -> None:
+    def send_account_value(
+        self, account: str, tag: str, currency: str, value: str
+    ) -> None:
         self.tws.accountValue(account, tag, value, currency)
         self.values[(account, tag, currency, "")] = value
         self.expected["value"] += 1
 
     @rule(account=accounts, model=st.sampled_from(MODELS), rows=st.integers(0, 2))
-    def request_account_updates_multi(self, account, model, rows) -> None:
+    def request_account_updates_multi(
+        self, account: str, model: str, rows: int
+    ) -> None:
         if not self.tws.connected:
             return
         before = len(self.tws.asks)
@@ -162,6 +169,7 @@ class AccountState(RuleBasedStateMachine):
             self.tws.accountValueMulti(ask, TAGS[i], str(i), "USD")
             self.values[(account, TAGS[i], "USD", model)] = str(i)
             self.expected["value"] += 1
+        assert ask.reqId is not None
         self.tws.wrapper.accountUpdateMultiEnd(ask.reqId)
         ask.answered = True
         self.tws.run()
@@ -169,14 +177,18 @@ class AccountState(RuleBasedStateMachine):
         self.multiAsks.append(ask)
 
     @rule(data=st.data(), tag=tags, currency=currencies, value=values)
-    def send_account_value_multi(self, data, tag, currency, value) -> None:
+    def send_account_value_multi(
+        self, data: st.DataObject, tag: str, currency: str, value: str
+    ) -> None:
         """A model-level subscription keeps sending values after its first
         download ends."""
         if not self.multiAsks:
             return
         ask = data.draw(st.sampled_from(self.multiAsks))
         self.tws.accountValueMulti(ask, tag, value, currency)
-        self.values[(ask.args[1], tag, currency, ask.args[2])] = value
+        account, model = ask.args[1], ask.args[2]
+        assert isinstance(account, str) and isinstance(model, str)
+        self.values[(account, tag, currency, model)] = value
         self.expected["value"] += 1
 
     # -- account summary --------------------------------------------------
@@ -201,7 +213,7 @@ class AccountState(RuleBasedStateMachine):
         self.summaryRequest = Pending(task, ask, account)
 
     @rule(rows=st.lists(st.tuples(accounts, tags, currencies, values), max_size=3))
-    def answer_summary(self, rows) -> None:
+    def answer_summary(self, rows: list[tuple[str, str, str, str]]) -> None:
         if self.summaryRequest is None:
             return
         pending = self.summaryRequest
@@ -228,7 +240,9 @@ class AccountState(RuleBasedStateMachine):
         self.summaryRequest = None
 
     @rule(data=st.data(), account=accounts, tag=tags, currency=currencies, value=values)
-    def send_summary_value(self, data, account, tag, currency, value) -> None:
+    def send_summary_value(
+        self, data: st.DataObject, account: str, tag: str, currency: str, value: str
+    ) -> None:
         """A summary request is a subscription. Values keep arriving after
         its end message."""
         if not self.summaryAsks:
@@ -248,7 +262,9 @@ class AccountState(RuleBasedStateMachine):
     # -- positions and portfolio ------------------------------------------
 
     @rule(account=accounts, contract=contracts, size=sizes, cost=money)
-    def send_position(self, account, contract, size, cost) -> None:
+    def send_position(
+        self, account: str, contract: ibi.Contract, size: Decimal | None, cost: Decimal
+    ) -> None:
         self.tws.positionUpdate(account, contract, size, cost)
         key = (account, contract.conId)
         if size:
@@ -283,7 +299,14 @@ class AccountState(RuleBasedStateMachine):
         self.positionsRequest = None
 
     @rule(account=accounts, contract=contracts, size=sizes, px=money, cost=money)
-    def send_portfolio(self, account, contract, size, px, cost) -> None:
+    def send_portfolio(
+        self,
+        account: str,
+        contract: ibi.Contract,
+        size: Decimal | None,
+        px: Decimal,
+        cost: Decimal,
+    ) -> None:
         self.tws.portfolioUpdate(account, contract, size, px, cost)
         key = (account, contract.conId)
         if size:

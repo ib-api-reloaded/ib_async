@@ -13,30 +13,30 @@ from ib_async import util
 class FakeEventLoop:
     calls: ClassVar[list[str]] = []
 
-    def exec(self):
+    def exec(self) -> None:
         FakeEventLoop.calls.append("exec")
 
-    def exec_(self):
+    def exec_(self) -> None:
         FakeEventLoop.calls.append("exec_")
 
-    def quit(self):
+    def quit(self) -> None:
         pass
 
 
 class FakeTimer:
-    def __init__(self):
+    def __init__(self) -> None:
         self.timeout = SimpleNamespace(connect=lambda slot: None)
 
-    def start(self, msec):
+    def start(self, msec: int) -> None:
         pass
 
-    def stop(self):
+    def stop(self) -> None:
         pass
 
 
 class FakeApp:
     @staticmethod
-    def instance():
+    def instance() -> SimpleNamespace:
         return SimpleNamespace(processEvents=lambda: None)
 
 
@@ -44,7 +44,9 @@ class FakeApp:
     ("qtLib", "called"),
     [("PyQt5", "exec_"), ("PySide2", "exec_"), ("PyQt6", "exec"), ("PySide6", "exec")],
 )
-def test_qt6_libraries_use_exec(monkeypatch, qtLib, called):
+def test_qt6_libraries_use_exec(
+    monkeypatch: pytest.MonkeyPatch, qtLib: str, called: str
+) -> None:
     modules = {
         f"{qtLib}.QtCore": SimpleNamespace(QEventLoop=FakeEventLoop, QTimer=FakeTimer),
         f"{qtLib}.QtWidgets": SimpleNamespace(QApplication=FakeApp),
@@ -55,7 +57,7 @@ def test_qt6_libraries_use_exec(monkeypatch, qtLib, called):
     assert FakeEventLoop.calls == [called]
 
 
-def test_use_qt_without_qt_says_how_to_get_it(monkeypatch):
+def test_use_qt_without_qt_says_how_to_get_it(monkeypatch: pytest.MonkeyPatch) -> None:
     def missing(name: str) -> None:
         raise ImportError(name)
 

@@ -32,7 +32,7 @@ OTHER_CLIENT = 3
 class Seen:
     """Every execution and commission event, as (event, execId)."""
 
-    def __init__(self, ib: ibi.IB) -> None:
+    def __init__(self, ib: ibi.IB[None]) -> None:
         self.events: list[tuple[str, str]] = []
         ib.execDetailsEvent += self.execDetails
         ib.commissionReportEvent += self.commission
@@ -44,13 +44,13 @@ class Seen:
         self.events.append(("commission", report.execId))
 
 
-def connect(tws: SimulatedTws) -> None:
+def connect(tws: SimulatedTws[None]) -> None:
     """Connect, fetching open orders, and answer every startup request."""
     tws.client.connectAsync = AsyncMock()
     tws.client.getAccounts.return_value = ["DU1"]
     tws.client.serverVersion.return_value = 226
     tws.client.isReady.return_value = True
-    task: asyncio.Future[ibi.IB] = tws.start(
+    task: asyncio.Future[ibi.IB[None]] = tws.start(
         tws.ib.connectAsync(
             clientId=CLIENT_ID, timeout=0, fetchFields=StartupFetch.ORDERS_OPEN
         )
@@ -81,8 +81,8 @@ REFUSALS = [
 
 
 def connectRefusing(
-    tws: SimulatedTws, refusal: StartupRefusal, raiseSyncErrors: bool
-) -> asyncio.Future[ibi.IB]:
+    tws: SimulatedTws[None], refusal: StartupRefusal, raiseSyncErrors: bool
+) -> asyncio.Future[ibi.IB[None]]:
     """Connect with RaiseRequestErrors, fetching what ``refusal`` names,
     which TWS refuses; answer every other startup request."""
     tws.ib.RaiseRequestErrors = True
@@ -92,7 +92,7 @@ def connectRefusing(
     tws.client.getAccounts.return_value = ["DU1"]
     tws.client.serverVersion.return_value = 226
     tws.client.isReady.return_value = True
-    task: asyncio.Future[ibi.IB] = tws.start(
+    task: asyncio.Future[ibi.IB[None]] = tws.start(
         tws.ib.connectAsync(
             clientId=CLIENT_ID,
             timeout=0,
@@ -133,7 +133,7 @@ def test_a_refused_startup_request_fails_connect_when_asked_to(
     assert f"{refusal.name} request failed" in str(error)
 
 
-def otherTrade(tws: SimulatedTws, orderId: int = 42) -> Trade | None:
+def otherTrade(tws: SimulatedTws[None], orderId: int = 42) -> Trade | None:
     return tws.wrapper.trades.get((OTHER_CLIENT, orderId))
 
 

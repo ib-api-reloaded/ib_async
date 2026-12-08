@@ -22,6 +22,7 @@ fixed and that future refactors could silently break:
 from __future__ import annotations
 
 import ast
+import asyncio
 import inspect
 import logging
 import math
@@ -32,6 +33,7 @@ from datetime import datetime
 from decimal import Decimal
 from decimal import Decimal as D
 from sys import float_info
+from typing import TypeAlias
 from unittest.mock import MagicMock
 from zoneinfo import ZoneInfo
 
@@ -143,12 +145,17 @@ from ib_async.wrapper import (
     STRING_TICK_MAP,
 )
 
+# The arguments of the wrapper callbacks the tests spy on.
+TickByTickArg: TypeAlias = int | float | str | TickAttribLast | TickAttribBidAsk | None
+TickEFPArg: TypeAlias = int | float | str
+ErrorArg: TypeAlias = int | str
+
 # ---------------------------------------------------------------------------
 # CommissionReport: None must survive the dispatch path without becoming NaN
 # ---------------------------------------------------------------------------
 
 
-def test_commission_report_unset_realized_pnl_stays_none_not_nan():
+def test_commission_report_unset_realized_pnl_stays_none_not_nan() -> None:
     """Wire CommissionAndFeesReport without ``realizedPNL`` and ``bondYield``
     must land on the fill with those fields still ``None`` — never ``NaN``.
     """
@@ -177,7 +184,7 @@ def test_commission_report_unset_realized_pnl_stays_none_not_nan():
     assert fill.commissionReport.yield_ is None
 
 
-def test_commission_report_none_is_falsy_no_nan_truthy_trap():
+def test_commission_report_none_is_falsy_no_nan_truthy_trap() -> None:
     """Direct guard against the ``Decimal('NaN')`` truthy trap.
 
     With ``Decimal | None`` fields and ``None`` as the unset sentinel,
@@ -192,7 +199,7 @@ def test_commission_report_none_is_falsy_no_nan_truthy_trap():
     assert not report.yield_  # falsy on None
 
 
-def test_commission_report_explicit_none_survives_wrapper_dispatch():
+def test_commission_report_explicit_none_survives_wrapper_dispatch() -> None:
     """``Wrapper.commissionReport`` must NOT substitute ``defaults.unset``
     (a NaN) when the wire report's Decimal-typed fields are ``None``.
 
@@ -234,7 +241,7 @@ def test_commission_report_explicit_none_survives_wrapper_dispatch():
 # ---------------------------------------------------------------------------
 
 
-def test_normalize_execution_time_returns_tz_aware_datetime():
+def test_normalize_execution_time_returns_tz_aware_datetime() -> None:
     """The helper must always return a tz-aware datetime in the
     wrapper's default timezone, regardless of input format.
     """
@@ -248,7 +255,7 @@ def test_normalize_execution_time_returns_tz_aware_datetime():
     assert result.tzinfo == ib.wrapper.defaultTimezone
 
 
-def test_normalize_execution_time_explicit_tz_in_string():
+def test_normalize_execution_time_explicit_tz_in_string() -> None:
     """Wire form ``YYYYmmdd HH:MM:SS US/Eastern`` carries the tz inline;
     the helper preserves it as the source-of-truth then converts.
     """
@@ -263,7 +270,7 @@ def test_normalize_execution_time_explicit_tz_in_string():
     assert utc.minute == 30
 
 
-def test_hyphenated_ib_datetime_is_utc():
+def test_hyphenated_ib_datetime_is_utc() -> None:
     """``YYYYmmdd-HH:MM:SS`` is IBKR's zone-less UTC form (the reference
     client: "yyyyMMdd-HH:mm:ss" (UTC) or "yyyyMMdd HH:mm:ss timezone");
     the other forms parse as before."""
@@ -271,11 +278,16 @@ def test_hyphenated_ib_datetime_is_utc():
         2026, 8, 24, 20, 0, 12, tzinfo=ZoneInfo("UTC")
     )
     # TWS-local form: still zone-less, for the caller's TimezoneTWS
-    assert ibi.util.parseIBDatetime("20260824  16:00:12").tzinfo is None
+    local = ibi.util.parseIBDatetime("20260824  16:00:12")
+    assert isinstance(local, datetime)
+    assert local.tzinfo is None
 
 
-@pytest.mark.parametrize("timezoneTWS", ["US/Eastern", "Asia/Tokyo", None])
-def test_execution_time_in_the_hyphenated_form_is_the_utc_instant(timezoneTWS):
+# "" is TimezoneTWS unset.
+@pytest.mark.parametrize("timezoneTWS", ["US/Eastern", "Asia/Tokyo", ""])
+def test_execution_time_in_the_hyphenated_form_is_the_utc_instant(
+    timezoneTWS: str,
+) -> None:
     """An execution TWS reports as ``20260824-20:00:12`` happened at 20:00:12
     UTC (16:00 New York), whatever TimezoneTWS or the host's zone is."""
     ib = ibi.IB()
@@ -285,7 +297,7 @@ def test_execution_time_in_the_hyphenated_form_is_the_utc_instant(timezoneTWS):
     assert result.astimezone(ZoneInfo("America/New_York")).hour == 16
 
 
-def test_normalize_execution_time_date_only_combines_with_midnight():
+def test_normalize_execution_time_date_only_combines_with_midnight() -> None:
     """An 8-char ``YYYYmmdd`` wire string lacks time-of-day. The
     helper combines with midnight rather than raising.
     """
@@ -297,7 +309,7 @@ def test_normalize_execution_time_date_only_combines_with_midnight():
     assert result.tzinfo is not None
 
 
-def test_normalize_execution_time_matches_decoded_fill():
+def test_normalize_execution_time_matches_decoded_fill() -> None:
     """The protobuf ``_protoExecutionDetails`` path must land the same
     ex.time the helper produces for the wire string.
     """
@@ -352,7 +364,7 @@ def test_normalize_execution_time_matches_decoded_fill():
 # ---------------------------------------------------------------------------
 
 
-def test_process_proto_buf_unknown_msg_id_dropped_silently():
+def test_process_proto_buf_unknown_msg_id_dropped_silently() -> None:
     """An unknown canonical msgId must be logged at debug and dropped —
     NOT raised. The connection must survive a future protobuf message
     family the client doesn't yet handle.
@@ -363,7 +375,9 @@ def test_process_proto_buf_unknown_msg_id_dropped_silently():
     ib.client.decoder.processProtoBuf(999, b"\x00\x01\x02")
 
 
-def test_process_proto_buf_unknown_msg_id_emits_debug_log(caplog):
+def test_process_proto_buf_unknown_msg_id_emits_debug_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """The drop is observable: a debug log entry names the unknown
     msgId and payload size so an operator can diagnose protocol drift.
     """
@@ -373,7 +387,7 @@ def test_process_proto_buf_unknown_msg_id_emits_debug_log(caplog):
     assert "protobuf msg 999, 3 bytes (no handler)" in caplog.text
 
 
-def test_process_proto_buf_malformed_bytes_does_not_raise():
+def test_process_proto_buf_malformed_bytes_does_not_raise() -> None:
     """A registered handler that hits ``ParseFromString`` failure
     must not propagate the exception. The protobuf parser raises
     on garbage input; we catch and log so a single bad frame can't
@@ -384,7 +398,9 @@ def test_process_proto_buf_malformed_bytes_does_not_raise():
     ib.client.decoder.processProtoBuf(5, b"\xff\xff\xff\xff\xff\xff\xff\xff")
 
 
-def test_process_proto_buf_malformed_bytes_logs_exception(caplog):
+def test_process_proto_buf_malformed_bytes_logs_exception(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """The exception path is observable: the exception trace is
     logged at error level naming the offending msgId.
     """
@@ -394,18 +410,30 @@ def test_process_proto_buf_malformed_bytes_logs_exception(caplog):
     assert "Error decoding protobuf msg 5 (" in caplog.text
 
 
-def test_proto_tick_by_tick_empty_oneof_is_dropped():
+def test_proto_tick_by_tick_empty_oneof_is_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """``TickByTickData`` with no oneof variant set decodes via the
     discriminated-union dispatch — the dispatcher returns ``None``
     and the handler must drop silently. No wrapper method is called.
     """
     ib = ibi.IB()
-    seen: list[tuple] = []
+    seen: list[tuple[str, tuple[TickByTickArg, ...]]] = []
 
     # Spy on every tickByTick* wrapper method to catch a stray dispatch.
-    ib.wrapper.tickByTickAllLast = lambda *a, **kw: seen.append(("allLast", a))
-    ib.wrapper.tickByTickBidAsk = lambda *a, **kw: seen.append(("bidAsk", a))
-    ib.wrapper.tickByTickMidPoint = lambda *a, **kw: seen.append(("midPoint", a))
+    monkeypatch.setattr(
+        ib.wrapper,
+        "tickByTickAllLast",
+        lambda *a, **kw: seen.append(("allLast", a)),
+    )
+    monkeypatch.setattr(
+        ib.wrapper, "tickByTickBidAsk", lambda *a, **kw: seen.append(("bidAsk", a))
+    )
+    monkeypatch.setattr(
+        ib.wrapper,
+        "tickByTickMidPoint",
+        lambda *a, **kw: seen.append(("midPoint", a)),
+    )
 
     proto = TickByTickData_pb2.TickByTickData()
     proto.reqId = 7
@@ -421,7 +449,7 @@ def test_proto_tick_by_tick_empty_oneof_is_dropped():
 # ---------------------------------------------------------------------------
 
 
-def test_create_contract_reads_last_trade_date():
+def test_create_contract_reads_last_trade_date() -> None:
     """Our converter must read ``contractProto.lastTradeDate``
     separately from ``lastTradeDateOrContractMonth`` — silently dropping
     the field would lose post-2024 IBKR contracts' actual expiry date.
@@ -452,22 +480,27 @@ LAST_TRADE_DATE_FORMS = [
 
 @pytest.mark.parametrize(("wire", "date", "time", "zone"), LAST_TRADE_DATE_FORMS)
 def test_proto_contract_details_splits_every_last_trade_date_form(
-    wire, date, time, zone
-):
+    wire: str, date: str, time: str | None, zone: str | None
+) -> None:
     proto = ContractData_pb2.ContractData()
     proto.contract.symbol = "COILK5"
     proto.contract.secType = "FUT"
     proto.contract.lastTradeDateOrContractMonth = wire
     proto.contractDetails.marketName = "COIL"
     details = createContractDetailsFromContractData(proto)
+    assert details.contract is not None
     assert details.contract.lastTradeDateOrContractMonth == date
     assert details.lastTradeTime == (time or "")
 
 
 @pytest.mark.parametrize(("wire", "date", "time", "zone"), LAST_TRADE_DATE_FORMS)
 def test_proto_bond_contract_details_splits_every_last_trade_date_form(
-    wire, date, time, zone
-):
+    wire: str,
+    date: str,
+    time: str | None,
+    zone: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A bond's value splits into maturity, time and zone."""
     proto = ContractData_pb2.ContractData()
     proto.reqId = 7
@@ -477,7 +510,9 @@ def test_proto_bond_contract_details_splits_every_last_trade_date_form(
     proto.contractDetails.marketName = "BOND"
     ib = ibi.IB()
     seen: list[ibi.ContractDetails] = []
-    ib.wrapper.bondContractDetails = lambda reqId, cd: seen.append(cd)
+    monkeypatch.setattr(
+        ib.wrapper, "bondContractDetails", lambda reqId, cd: seen.append(cd)
+    )
     ib.client.decoder.processProtoBuf(18, proto.SerializeToString())
     [cd] = seen
     assert cd.maturity == date
@@ -485,7 +520,7 @@ def test_proto_bond_contract_details_splits_every_last_trade_date_form(
     assert cd.timeZoneId == (zone or "")
 
 
-def test_contract_details_splits_last_trade_date_for_non_bond():
+def test_contract_details_splits_last_trade_date_for_non_bond() -> None:
     """ContractDetails wire packs date+time as a single string in
     ``contract.lastTradeDateOrContractMonth``. The converter splits it
     into separate ``lastTradeTime`` (and bond ``maturity``,
@@ -499,6 +534,7 @@ def test_contract_details_splits_last_trade_date_for_non_bond():
     proto.contractDetails.marketName = "ES"
 
     details = createContractDetailsFromContractData(proto)
+    assert details.contract is not None
     assert details.contract.lastTradeDateOrContractMonth == "20260619"
     assert details.lastTradeTime == "15:00:00"
     # Non-bond: maturity and timeZoneId stay empty.
@@ -506,7 +542,7 @@ def test_contract_details_splits_last_trade_date_for_non_bond():
     assert details.timeZoneId == ""
 
 
-def test_contract_details_splits_last_trade_date_for_bond():
+def test_contract_details_splits_last_trade_date_for_bond() -> None:
     """For ``secType == 'BOND'``, the wire string carries
     ``maturity time tz``. The split populates bond ``maturity`` and
     bond ``timeZoneId`` rather than overwriting
@@ -526,7 +562,7 @@ def test_contract_details_splits_last_trade_date_for_bond():
     assert details.timeZoneId == "US/Eastern"
 
 
-def test_open_order_missing_contract_drops_silently():
+def test_open_order_missing_contract_drops_silently() -> None:
     """OpenOrder wire frame with no ``contract`` field must NOT
     deliver a half-formed openOrder to user code; the frame is dropped
     silently. Prior behavior built an empty Contract()/Order() and
@@ -544,7 +580,7 @@ def test_open_order_missing_contract_drops_silently():
     assert (0, 999) not in ib.wrapper.trades
 
 
-def test_open_order_missing_order_drops_silently():
+def test_open_order_missing_order_drops_silently() -> None:
     """Same gate: missing ``order`` field also drops."""
     ib = ibi.IB()
     ib.wrapper.clientId = 0
@@ -559,7 +595,7 @@ def test_open_order_missing_order_drops_silently():
     assert (0, 999) not in ib.wrapper.trades
 
 
-def test_contract_details_split_skipped_when_field_empty():
+def test_contract_details_split_skipped_when_field_empty() -> None:
     """No split when wire ``lastTradeDateOrContractMonth`` is empty —
     domain fields stay at their defaults rather than crashing on a
     missing-field split.
@@ -571,6 +607,7 @@ def test_contract_details_split_skipped_when_field_empty():
     proto.contractDetails.marketName = "NMS"
 
     details = createContractDetailsFromContractData(proto)
+    assert details.contract is not None
     assert details.contract.lastTradeDateOrContractMonth == ""
     assert details.lastTradeTime == ""
 
@@ -580,14 +617,18 @@ def test_contract_details_split_skipped_when_field_empty():
 # ---------------------------------------------------------------------------
 
 
-def test_verify_message_api_proto_routes_to_wrapper_method():
+def test_verify_message_api_proto_routes_to_wrapper_method(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """canonical msgId 65 (VERIFY_MESSAGE_API) — IBKR registers a
     protobuf handler; we used to silently drop. Route to
     wrapper.verifyMessageAPI(apiData) when present.
     """
     ib = ibi.IB()
     seen: list[str] = []
-    ib.wrapper.verifyMessageAPI = lambda apiData: seen.append(apiData)
+    monkeypatch.setattr(
+        ib.wrapper, "verifyMessageAPI", lambda apiData: seen.append(apiData)
+    )
 
     proto = VerifyMessageApi_pb2.VerifyMessageApi()
     proto.apiData = "hello-from-tws"
@@ -596,7 +637,7 @@ def test_verify_message_api_proto_routes_to_wrapper_method():
     assert seen == ["hello-from-tws"]
 
 
-def test_verify_message_api_drops_when_method_missing():
+def test_verify_message_api_drops_when_method_missing() -> None:
     """No wrapper method → silent drop, no exception."""
     ib = ibi.IB()
     proto = VerifyMessageApi_pb2.VerifyMessageApi()
@@ -604,10 +645,14 @@ def test_verify_message_api_drops_when_method_missing():
     ib.client.decoder.processProtoBuf(65, proto.SerializeToString())
 
 
-def test_verify_completed_proto_routes_to_wrapper_method():
+def test_verify_completed_proto_routes_to_wrapper_method(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     ib = ibi.IB()
     seen: list[tuple[bool, str]] = []
-    ib.wrapper.verifyCompleted = lambda ok, err: seen.append((ok, err))
+    monkeypatch.setattr(
+        ib.wrapper, "verifyCompleted", lambda ok, err: seen.append((ok, err))
+    )
 
     proto = VerifyCompleted_pb2.VerifyCompleted()
     proto.isSuccessful = True
@@ -617,10 +662,16 @@ def test_verify_completed_proto_routes_to_wrapper_method():
     assert seen == [(True, "ok")]
 
 
-def test_display_group_list_proto_routes_to_wrapper_method():
+def test_display_group_list_proto_routes_to_wrapper_method(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     ib = ibi.IB()
     seen: list[tuple[int, str]] = []
-    ib.wrapper.displayGroupList = lambda reqId, groups: seen.append((reqId, groups))
+    monkeypatch.setattr(
+        ib.wrapper,
+        "displayGroupList",
+        lambda reqId, groups: seen.append((reqId, groups)),
+    )
 
     proto = DisplayGroupList_pb2.DisplayGroupList()
     proto.reqId = 7
@@ -630,10 +681,16 @@ def test_display_group_list_proto_routes_to_wrapper_method():
     assert seen == [(7, "1|2|3")]
 
 
-def test_display_group_updated_proto_routes_to_wrapper_method():
+def test_display_group_updated_proto_routes_to_wrapper_method(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     ib = ibi.IB()
     seen: list[tuple[int, str]] = []
-    ib.wrapper.displayGroupUpdated = lambda reqId, info: seen.append((reqId, info))
+    monkeypatch.setattr(
+        ib.wrapper,
+        "displayGroupUpdated",
+        lambda reqId, info: seen.append((reqId, info)),
+    )
 
     proto = DisplayGroupUpdated_pb2.DisplayGroupUpdated()
     proto.reqId = 7
@@ -643,14 +700,16 @@ def test_display_group_updated_proto_routes_to_wrapper_method():
     assert seen == [(7, "AAPL@SMART")]
 
 
-def test_config_response_proto_routes_to_wrapper_proto_method():
+def test_config_response_proto_routes_to_wrapper_proto_method(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """ConfigResponse carries nested config sub-messages with no flat
     equivalent. The handler delivers the raw proto to a
     ``configResponseProtoBuf`` wrapper hook.
     """
     ib = ibi.IB()
-    seen: list[object] = []
-    ib.wrapper.configResponseProtoBuf = lambda p: seen.append(p)
+    seen: list[ConfigResponse_pb2.ConfigResponse] = []
+    monkeypatch.setattr(ib.wrapper, "configResponseProtoBuf", lambda p: seen.append(p))
 
     proto = ConfigResponse_pb2.ConfigResponse()
     proto.reqId = 1
@@ -660,10 +719,14 @@ def test_config_response_proto_routes_to_wrapper_proto_method():
     assert seen[0].reqId == 1
 
 
-def test_update_config_response_proto_routes_to_wrapper_proto_method():
+def test_update_config_response_proto_routes_to_wrapper_proto_method(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     ib = ibi.IB()
-    seen: list[object] = []
-    ib.wrapper.updateConfigResponseProtoBuf = lambda p: seen.append(p)
+    seen: list[UpdateConfigResponse_pb2.UpdateConfigResponse] = []
+    monkeypatch.setattr(
+        ib.wrapper, "updateConfigResponseProtoBuf", lambda p: seen.append(p)
+    )
 
     proto = UpdateConfigResponse_pb2.UpdateConfigResponse()
     proto.reqId = 2
@@ -679,7 +742,7 @@ def test_update_config_response_proto_routes_to_wrapper_proto_method():
 # ---------------------------------------------------------------------------
 
 
-def test_is_valid_float_rejects_unset_sentinel():
+def test_is_valid_float_rejects_unset_sentinel() -> None:
     """The UNSET_DOUBLE sentinel must NOT pass through into the wire
     encoding; ``createOrderProto`` and friends gate every optional
     double field on ``_isValidFloat`` to skip the sentinel.
@@ -696,7 +759,7 @@ def test_is_valid_float_rejects_unset_sentinel():
     assert _isValidFloat(Decimal("1.5")) is True
 
 
-def test_is_valid_int_rejects_unset_sentinel():
+def test_is_valid_int_rejects_unset_sentinel() -> None:
     """The UNSET_INTEGER sentinel (2**31 - 1) must be skipped by
     ``createOrderProto`` and friends so wire frames don't carry it.
     """
@@ -710,7 +773,7 @@ def test_is_valid_int_rejects_unset_sentinel():
     assert _isValidInt(-(2**31)) is True
 
 
-def test_req_current_time_in_millis_async_end_to_end():
+def test_req_current_time_in_millis_async_end_to_end() -> None:
     """The new v3.0 public method round-trips the proto receive
     handler back to the future the caller awaits. Tests:
     1. Calling the IB method opens a singleton request + sends a
@@ -725,7 +788,8 @@ def test_req_current_time_in_millis_async_end_to_end():
     sent: list[bytes] = []
     ib.client.conn = type("X", (), {"sendMsg": lambda self, msg: sent.append(msg)})()
 
-    fut = ib.reqCurrentTimeInMillisAsync()
+    # The request is a future, which ensure_future returns as it is.
+    fut = asyncio.ensure_future(ib.reqCurrentTimeInMillisAsync())
     assert not fut.done()
     assert sent  # the request frame went out
 
@@ -741,7 +805,7 @@ def test_req_current_time_in_millis_async_end_to_end():
     assert fut.result() == 1715251800123
 
 
-def test_is_valid_float_handles_nan_safely():
+def test_is_valid_float_handles_nan_safely() -> None:
     """Float NaN compares != to anything including itself, so the
     sentinel guard returns True for NaN. This is the correct
     behaviour: we want NaN values to be rejected at the
@@ -758,14 +822,16 @@ def test_is_valid_float_handles_nan_safely():
 # ---------------------------------------------------------------------------
 
 
-def test_proto_error_routes_to_wrapper_with_error_time():
+def test_proto_error_routes_to_wrapper_with_error_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Canonical msgId 4 (ERR_MSG) must decode and dispatch to
     wrapper.error, errorTime included. Without this handler, every
     server-pushed error would be silently debug-dropped.
     """
     ib = ibi.IB()
-    seen: list[tuple] = []
-    ib.wrapper.error = lambda *a, **kw: seen.append(a)
+    seen: list[tuple[ErrorArg, ...]] = []
+    monkeypatch.setattr(ib.wrapper, "error", lambda *a, **kw: seen.append(a))
 
     proto = ErrorMessage_pb2.ErrorMessage()
     proto.id = 42
@@ -784,7 +850,7 @@ def test_proto_error_routes_to_wrapper_with_error_time():
     assert args[4] == 1715251800123  # errorTime
 
 
-def test_max_client_version_advertises_modern_protobuf_gates():
+def test_max_client_version_advertises_modern_protobuf_gates() -> None:
     """The handshake banner sends ``v{Min}..{Max}`` and the server
     negotiates ``min(server, Max)``. With Max capped at 178 every
     protobuf gate (>=201) was unreachable in production. Locks the
@@ -805,7 +871,7 @@ def test_max_client_version_advertises_modern_protobuf_gates():
 # ---------------------------------------------------------------------------
 
 
-def test_combo_leg_per_leg_price_propagates_through_place_order():
+def test_combo_leg_per_leg_price_propagates_through_place_order() -> None:
     """``Order.orderComboLegs[i].price`` must land on the wire as
     ``Contract.comboLegs[i].perLegPrice`` for BAG-secType orders.
 
@@ -841,7 +907,7 @@ def test_combo_leg_per_leg_price_propagates_through_place_order():
     assert proto.contract.comboLegs[1].perLegPrice == 0.25
 
 
-def test_combo_leg_no_per_leg_price_when_order_has_no_combo_legs():
+def test_combo_leg_no_per_leg_price_when_order_has_no_combo_legs() -> None:
     """When ``Order.orderComboLegs`` is empty (the typical non-BAG
     case), the contract proto's ComboLegs must have ``perLegPrice``
     UNSET — not zero, which the server would interpret as a real
@@ -861,7 +927,7 @@ def test_combo_leg_no_per_leg_price_when_order_has_no_combo_legs():
     assert not proto.contract.comboLegs[0].HasField("perLegPrice")
 
 
-def test_create_contract_proto_no_order_omits_per_leg_price():
+def test_create_contract_proto_no_order_omits_per_leg_price() -> None:
     """``createContractProto(contract)`` (no order arg, the common case
     for market data / historical data calls) must produce ComboLeg
     protos without ``perLegPrice``. The send-side helper must not
@@ -884,7 +950,7 @@ def test_create_contract_proto_no_order_omits_per_leg_price():
         assert not leg.HasField("perLegPrice")
 
 
-def test_wsh_event_data_request_omits_unset_int_sentinels():
+def test_wsh_event_data_request_omits_unset_int_sentinels() -> None:
     """``WshEventData.conId`` and ``totalLimit`` default to
     ``UNSET_INTEGER``; sending the sentinel verbatim would have IBKR's
     server reject the request, so the sentinel is never written.
@@ -901,7 +967,7 @@ def test_wsh_event_data_request_omits_unset_int_sentinels():
     assert not proto.HasField("startDate")
 
 
-def test_wsh_event_data_request_writes_set_fields():
+def test_wsh_event_data_request_writes_set_fields() -> None:
     """When the user sets ``conId`` / ``totalLimit`` to non-sentinel
     values, those values must reach the wire — the gate must not be
     overzealous."""
@@ -922,7 +988,7 @@ def test_wsh_event_data_request_writes_set_fields():
     assert proto.HasField("totalLimit") and proto.totalLimit == 50
 
 
-def test_price_condition_trigger_method_zero_writes_to_wire():
+def test_price_condition_trigger_method_zero_writes_to_wire() -> None:
     """``PriceCondition.triggerMethod=0`` means "Default trigger
     method" — a valid wire value, written unless it is the UNSET
     sentinel. The truthy guard the contributor PR ran with
@@ -943,7 +1009,7 @@ def test_price_condition_trigger_method_zero_writes_to_wire():
     assert cp.triggerMethod == 0
 
 
-def test_combo_leg_more_contract_legs_than_order_legs_safe():
+def test_combo_leg_more_contract_legs_than_order_legs_safe() -> None:
     """Defensive: when ``contract.comboLegs`` has more entries than
     ``order.orderComboLegs``, the extra contract legs must encode
     cleanly (no IndexError) and simply omit ``perLegPrice``.
@@ -975,7 +1041,7 @@ def test_combo_leg_more_contract_legs_than_order_legs_safe():
 # ---------------------------------------------------------------------------
 
 
-def test_cancel_contract_data_sends_a_protobuf_frame():
+def test_cancel_contract_data_sends_a_protobuf_frame() -> None:
     """cancelContractData goes out as a protobuf frame:
     [4-byte len][4-byte wireMsgId = canonical + 200][body].
     """
@@ -995,7 +1061,7 @@ def test_cancel_contract_data_sends_a_protobuf_frame():
     assert wireMsgId == CANCEL_CONTRACT_DATA + PROTOBUF_MSG_ID
 
 
-def test_cancel_historical_ticks_sends_a_protobuf_frame():
+def test_cancel_historical_ticks_sends_a_protobuf_frame() -> None:
     """cancelHistoricalTicks goes out as a protobuf frame too."""
 
     ib = ibi.IB()
@@ -1021,27 +1087,27 @@ def test_cancel_historical_ticks_sends_a_protobuf_frame():
 # ---------------------------------------------------------------------------
 
 
-def test_safe_decimal_unset_integer_sentinel_returns_none():
+def test_safe_decimal_unset_integer_sentinel_returns_none() -> None:
     """``"2147483647"`` is IBKR's UNSET_INTEGER. Wire payloads that
     wedge this string into a Decimal field mean the field is unset."""
 
     assert safe_decimal("2147483647") is None
 
 
-def test_safe_decimal_unset_long_sentinel_returns_none():
+def test_safe_decimal_unset_long_sentinel_returns_none() -> None:
     """``"9223372036854775807"`` is IBKR's UNSET_LONG."""
 
     assert safe_decimal("9223372036854775807") is None
 
 
-def test_safe_decimal_unset_double_uppercase_e_returns_none():
+def test_safe_decimal_unset_double_uppercase_e_returns_none() -> None:
     """``"1.7976931348623157E308"`` is IBKR's UNSET_DOUBLE in the
     upper-case-E formatting their wire encoder emits."""
 
     assert safe_decimal("1.7976931348623157E308") is None
 
 
-def test_safe_decimal_unset_double_lowercase_e_returns_none():
+def test_safe_decimal_unset_double_lowercase_e_returns_none() -> None:
     """``"1.7976931348623157e+308"`` is the same UNSET_DOUBLE value
     serialized through Python's ``str(float)`` — both formats must
     map to None."""
@@ -1049,14 +1115,14 @@ def test_safe_decimal_unset_double_lowercase_e_returns_none():
     assert safe_decimal("1.7976931348623157e+308") is None
 
 
-def test_safe_decimal_negative_long_min_sentinel_returns_none():
+def test_safe_decimal_negative_long_min_sentinel_returns_none() -> None:
     """``"-9223372036854775808"`` is IBKR's most-negative int64 — also
     a Decimal-unset sentinel."""
 
     assert safe_decimal("-9223372036854775808") is None
 
 
-def test_safe_decimal_real_values_round_trip():
+def test_safe_decimal_real_values_round_trip() -> None:
     """Sanity: real Decimal-shaped wire strings continue to coerce
     correctly. Locks the sentinel guard from over-rejecting."""
 
@@ -1071,7 +1137,7 @@ def test_safe_decimal_real_values_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_commission_report_arriving_before_fill_is_buffered_and_drained():
+def test_commission_report_arriving_before_fill_is_buffered_and_drained() -> None:
     """commissionReport for an unknown execId is parked rather than
     dropped. When the matching execDetails arrives, the parked report
     lands on the new Fill and the paired event fires.
@@ -1093,12 +1159,12 @@ def test_commission_report_arriving_before_fill_is_buffered_and_drained():
     ib.wrapper.trades[(0, 1)] = trade
     ib.wrapper.permId2Trade[42] = trade
 
-    seenCommission: list = []
+    seenCommission: list[tuple[Trade, ibi.Fill, ibi.CommissionReport]] = []
     ib.commissionReportEvent += lambda t, f, r: seenCommission.append((t, f, r))
 
     # 1) Commission report arrives FIRST. It must be parked, not dropped.
     early_report = ibi.CommissionReport(
-        execId="exec-early", commissionAndFees=2.5, currency="USD"
+        execId="exec-early", commissionAndFees=Decimal("2.5"), currency="USD"
     )
     ib.wrapper.commissionReport(early_report)
     # Not yet emitted — fill doesn't exist.
@@ -1114,8 +1180,8 @@ def test_commission_report_arriving_before_fill_is_buffered_and_drained():
         clientId=0,
         orderId=1,
         shares=Decimal(10),
-        price=100.0,
-        time="20250101 09:30:00",
+        price=Decimal("100.0"),
+        time=datetime(2025, 1, 1, 9, 30),
     )
     ib.wrapper.execDetails(reqId=1, contract=contract, execution=execution)
 
@@ -1126,7 +1192,7 @@ def test_commission_report_arriving_before_fill_is_buffered_and_drained():
     assert seenCommission[0][2].commissionAndFees == 2.5
 
 
-def test_completed_order_for_existing_trade_updates_status_to_terminal():
+def test_completed_order_for_existing_trade_updates_status_to_terminal() -> None:
     """``completedOrder`` for a permId already known via ``openOrder``
     must mirror the terminal ``completedStatus`` onto the existing trade
     and reuse it (no duplicate Trade in ``trades`` / ``permId2Trade``).
@@ -1157,7 +1223,7 @@ def test_completed_order_for_existing_trade_updates_status_to_terminal():
     assert trade.isDone()
 
 
-def test_completed_order_first_time_uses_completed_status_not_status():
+def test_completed_order_first_time_uses_completed_status_not_status() -> None:
     """A completedOrder for a never-seen permId records the trade with
     ``completedStatus`` (the post-hoc terminal field) rather than the
     transient ``status`` field, which may be empty on this path."""
@@ -1177,7 +1243,7 @@ def test_completed_order_first_time_uses_completed_status_not_status():
     assert ib.wrapper.permId2Trade[111].isDone()
 
 
-def test_monetary_account_value_tags_covers_ibkr_summary_standard_set():
+def test_monetary_account_value_tags_covers_ibkr_summary_standard_set() -> None:
     """``MONETARY_ACCOUNT_VALUE_TAGS`` must whitelist every truly
     currency-denominated tag IBKR's ``AccountSummaryTags`` ships —
     including the bare-name forms (``ReqTEquity``, ``ReqTMargin``) the
@@ -1203,7 +1269,7 @@ def test_monetary_account_value_tags_covers_ibkr_summary_standard_set():
         assert tag in MONETARY_ACCOUNT_VALUE_TAGS
 
 
-def test_account_value_decimal_view_returns_none_for_non_currency_tags():
+def test_account_value_decimal_view_returns_none_for_non_currency_tags() -> None:
     """``decimalValue`` is for monetary (currency-denominated) tags only.
     Pure ratios (``Leverage``), counts (``DayTradesRemaining``), unit
     sizes (``BillableSize``), and string labels (``SegmentTitle-S``)
@@ -1229,7 +1295,7 @@ def test_account_value_decimal_view_returns_none_for_non_currency_tags():
         assert av.decimalValue is None, f"{tag} must not coerce to Decimal"
 
 
-def test_order_bound_signature_uses_ibkr_argument_names():
+def test_order_bound_signature_uses_ibkr_argument_names() -> None:
     """``Wrapper.orderBound``'s signature must match IBKR's callback
     contract ``(permId, clientId, orderId)``. The decoder passes arguments in
     that order; the parameter names are part of the public contract for
@@ -1247,7 +1313,9 @@ def test_order_bound_signature_uses_ibkr_argument_names():
 # ---------------------------------------------------------------------------
 
 
-def test_set_optional_capabilities_stores_value_for_start_api():
+def test_set_optional_capabilities_stores_value_for_start_api(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """``setOptionalCapabilities`` stores the value ``startApi`` sends as
     the START_API request's ``optionalCapabilities``; without the public
     setter, third-party integrations have no way to set it short of
@@ -1259,7 +1327,9 @@ def test_set_optional_capabilities_stores_value_for_start_api():
     assert ib.client.optCapab == "xyz"
 
     sent: list[tuple[int, bytes]] = []
-    ib.client.sendProto = lambda msgId, body: sent.append((msgId, body))
+    monkeypatch.setattr(
+        ib.client, "sendProto", lambda msgId, body: sent.append((msgId, body))
+    )
     ib.client.clientId = 9
     ib.client.startApi()
     [(msgId, body)] = sent
@@ -1268,7 +1338,7 @@ def test_set_optional_capabilities_stores_value_for_start_api():
     assert (request.clientId, request.optionalCapabilities) == (9, "xyz")
 
 
-def test_warning_codes_includes_connection_state_notifications():
+def test_warning_codes_includes_connection_state_notifications() -> None:
     """Codes 1100/1101/1102 are TWS "system messages" with reqId=-1 —
     advisory notifications about connection state transitions. They must
     be classified as warnings so the log output reflects their nature
@@ -1284,7 +1354,9 @@ def test_warning_codes_includes_connection_state_notifications():
     assert 1300 not in _WARNING_CODES
 
 
-def test_connection_state_codes_logged_at_warning_level(caplog):
+def test_connection_state_codes_logged_at_warning_level(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """Wrapper.error must classify 1100/1101/1102 as warnings (not
     errors). System messages from TWS arrive with reqId=-1 so there's
     no in-flight request or trade to act on, but the log severity still
@@ -1306,7 +1378,9 @@ def test_connection_state_codes_logged_at_warning_level(caplog):
     assert error_records == []
 
 
-def test_send_proto_shares_the_throttle_queue():
+def test_send_proto_shares_the_throttle_queue(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """``sendProto`` hands its frame to ``sendMsg``, the one outbound
     queue, so every request spends budget in the ``MaxRequests`` /
     ``RequestsInterval`` sliding window and none overtakes a request
@@ -1315,8 +1389,8 @@ def test_send_proto_shares_the_throttle_queue():
     """
     ib = ibi.IB()
     ib.client.connState = ib.client.CONNECTED
-    sent: list = []
-    ib.client.conn.sendMsg = lambda data: sent.append(data)
+    sent: list[bytes] = []
+    monkeypatch.setattr(ib.client.conn, "sendMsg", lambda data: sent.append(data))
     ib.client.sendProto(1, b"\x00\x00")
     assert len(sent) == 1
     # One slot of the pacing budget spent, and the queue drained.
@@ -1324,7 +1398,7 @@ def test_send_proto_shares_the_throttle_queue():
     assert len(ib.client._msgQ) == 0
 
 
-def test_handshake_prefix_matches_ibkr_make_initial_msg():
+def test_handshake_prefix_matches_ibkr_make_initial_msg() -> None:
     """IBKR ``comm.make_initial_msg`` produces ``len(text)`` (4-byte BE)
     + ``text``. We construct the equivalent inline in ``connectAsync``
     via ``self._prefix(b"v...")`` — same wire framing, no extra NULs.
@@ -1337,7 +1411,7 @@ def test_handshake_prefix_matches_ibkr_make_initial_msg():
     assert len(framed) == 4 + len(body)
 
 
-def test_set_connect_options_appends_to_handshake_body():
+def test_set_connect_options_appends_to_handshake_body() -> None:
     """``setConnectOptions("+PACEAPI")`` must end up in the v100 banner
     as ``v{Min}..{Max} +PACEAPI``, with a leading space separator.
     """
@@ -1351,7 +1425,7 @@ def test_set_connect_options_appends_to_handshake_body():
     assert body.endswith(b" +PACEAPI")
 
 
-def test_max_requests_throttle_default_matches_ibkr_pacing():
+def test_max_requests_throttle_default_matches_ibkr_pacing() -> None:
     """IBKR documents 50 messages/sec as the practical pacing limit.
     Our defaults intentionally sit just below that (45/sec) so brief
     bursts don't trip server-side disconnects.
@@ -1361,7 +1435,7 @@ def test_max_requests_throttle_default_matches_ibkr_pacing():
     assert _Client.RequestsInterval == 1
 
 
-def test_disconnect_clears_in_flight_futures_with_connection_error():
+def test_disconnect_clears_in_flight_futures_with_connection_error() -> None:
     """``connectionClosed`` must drain every awaiter so user code past
     a daily server-reset doesn't wedge. Pending request futures must
     receive a ``ConnectionError`` exception.
@@ -1385,7 +1459,7 @@ def test_disconnect_clears_in_flight_futures_with_connection_error():
 # ---------------------------------------------------------------------------
 
 
-def _ticker_for_reqid(ib: ibi.IB, reqId: int) -> ibi.Ticker:
+def _ticker_for_reqid(ib: ibi.IB[None], reqId: int) -> ibi.Ticker[None]:
     """Register a fresh ``Ticker`` against ``reqId`` so wrapper tick
     handlers can find it via ``Wrapper._get_ticker``. Bypasses the
     full ``reqMktData`` flow — we are exercising decode/state logic,
@@ -1399,7 +1473,7 @@ def _ticker_for_reqid(ib: ibi.IB, reqId: int) -> ibi.Ticker:
     return ticker
 
 
-def test_tick_generic_halted_unset_minus_one_does_not_collapse_to_zero():
+def test_tick_generic_halted_unset_minus_one_does_not_collapse_to_zero() -> None:
     """``HALTED`` (TickType 49) ships an int code where -1=unset,
     0=not-halted, 1=general halt, 2=volatility halt. The generic-tick
     "value > 0 else emptySize" clamp previously mapped -1 (unset) to 0
@@ -1429,7 +1503,7 @@ def test_tick_generic_halted_unset_minus_one_does_not_collapse_to_zero():
     assert ticker.halted == 2.0  # volatility halt
 
 
-def test_tick_generic_delayed_halted_preserves_unset_sentinel():
+def test_tick_generic_delayed_halted_preserves_unset_sentinel() -> None:
     """``DELAYED_HALTED`` (TickType 90) shares the halt-code semantics."""
     ib = ibi.IB()
     ib.wrapper.clientId = 0
@@ -1440,7 +1514,7 @@ def test_tick_generic_delayed_halted_preserves_unset_sentinel():
     assert ticker.delayedHalted == -1.0
 
 
-def test_tick_generic_index_future_premium_preserves_negative_sign():
+def test_tick_generic_index_future_premium_preserves_negative_sign() -> None:
     """``INDEX_FUTURE_PREMIUM`` (TickType 31) is signed: a future trading
     at a discount to spot legitimately shows a negative premium. The
     pre-fix clamp erased the sign, falsely signalling "no premium".
@@ -1456,7 +1530,7 @@ def test_tick_generic_index_future_premium_preserves_negative_sign():
     assert ticker.indexFuturePremium == 4.25
 
 
-def test_tick_generic_shortable_still_clamps_negative_to_zero():
+def test_tick_generic_shortable_still_clamps_negative_to_zero() -> None:
     """Sanity guard: tick types NOT in ``_GENERIC_TICK_NO_CLAMP`` keep
     the legacy clamp. ``SHORTABLE`` (TickType 46) values are documented
     as non-negative; a negative would be a wire bug we still erase.
@@ -1469,7 +1543,7 @@ def test_tick_generic_shortable_still_clamps_negative_to_zero():
     assert ticker.shortable == 3.0
 
 
-def test_odd_lot_price_routes_through_price_tick_map():
+def test_odd_lot_price_routes_through_price_tick_map() -> None:
     """TickType 105 (ODD_LOT_BID) and 106 (ODD_LOT_ASK) must land in
     ``Ticker.oddLotBid`` / ``oddLotAsk`` — not assert-fail. IBKR added
     the odd-lot family for retail-sized prints; servers can ship these
@@ -1487,7 +1561,7 @@ def test_odd_lot_price_routes_through_price_tick_map():
     assert ticker.oddLotAsk == 100.50
 
 
-def test_odd_lot_size_routes_through_size_tick_map():
+def test_odd_lot_size_routes_through_size_tick_map() -> None:
     """TickType 107 (ODD_LOT_BID_SIZE) and 108 (ODD_LOT_ASK_SIZE) land
     on the matching size fields without asserting.
     """
@@ -1502,7 +1576,7 @@ def test_odd_lot_size_routes_through_size_tick_map():
     assert ticker.oddLotAskSize == 50.0
 
 
-def test_odd_lot_exchange_routes_through_string_tick_map():
+def test_odd_lot_exchange_routes_through_string_tick_map() -> None:
     """TickType 109 / 110 carry the exchange identifier for the
     odd-lot side, mirroring 32 / 33 for round-lots.
     """
@@ -1517,7 +1591,7 @@ def test_odd_lot_exchange_routes_through_string_tick_map():
     assert ticker.oddLotAskExch == "BATS"
 
 
-def test_price_size_tick_attribs_flow_through_to_wrapper():
+def test_price_size_tick_attribs_flow_through_to_wrapper() -> None:
     """``TickAttrib`` (canAutoExecute / pastLimit / preOpen) should
     arrive in ``priceSizeTick`` so user code can gate on liquidity
     quality. It is wired through; this verifies the full path
@@ -1534,7 +1608,7 @@ def test_price_size_tick_attribs_flow_through_to_wrapper():
     assert ticker.bidSize == 200.0
 
 
-def test_tick_req_params_populates_min_tick_and_bbo_exchange():
+def test_tick_req_params_populates_min_tick_and_bbo_exchange() -> None:
     """``Wrapper.tickReqParams`` should land ``minTick`` /
     ``bboExchange`` / ``snapshotPermissions`` on the Ticker so user code
     can render correctly-quantized prices and know the BBO source.
@@ -1549,7 +1623,7 @@ def test_tick_req_params_populates_min_tick_and_bbo_exchange():
     assert ticker.snapshotPermissions == 3
 
 
-def test_market_data_type_lands_on_ticker():
+def test_market_data_type_lands_on_ticker() -> None:
     """``Wrapper.marketDataType`` (1=live, 2=frozen, 3=delayed,
     4=delayed-frozen) is the user's signal that the price values are
     live or stale. Must surface on Ticker.
@@ -1562,7 +1636,7 @@ def test_market_data_type_lands_on_ticker():
     assert ticker.marketDataType == 3
 
 
-def test_delayed_bid_ask_last_route_through_bid_ask_last_state():
+def test_delayed_bid_ask_last_route_through_bid_ask_last_state() -> None:
     """DELAYED_BID(66) / DELAYED_ASK(67) / DELAYED_LAST(68) share the
     bid/ask/last state slots with their live counterparts — the same
     Ticker fields render whether the user requested live or delayed.
@@ -1586,7 +1660,7 @@ def test_delayed_bid_ask_last_route_through_bid_ask_last_state():
     assert ticker.last == 99.75
 
 
-def test_generic_tick_map_no_clamp_set_matches_documentation():
+def test_generic_tick_map_no_clamp_set_matches_documentation() -> None:
     """Frozen-set guard: only INDEX_FUTURE_PREMIUM, HALTED,
     DELAYED_HALTED bypass the value-clamp. If a future change broadens
     this set silently it changes the wire-to-state contract; this
@@ -1596,7 +1670,7 @@ def test_generic_tick_map_no_clamp_set_matches_documentation():
     assert frozenset({31, 49, 90}) == _GENERIC_TICK_NO_CLAMP
 
 
-def test_odd_lot_tick_maps_registered_for_all_six_types():
+def test_odd_lot_tick_maps_registered_for_all_six_types() -> None:
     """Lock the routing of TickType 105-110 so a future tick-map
     refactor cannot silently drop odd-lot support.
     """
@@ -1609,7 +1683,7 @@ def test_odd_lot_tick_maps_registered_for_all_six_types():
     assert STRING_TICK_MAP[110] == "oddLotAskExch"
 
 
-def test_wrapper_error_warning_classification_in_warning_band():
+def test_wrapper_error_warning_classification_in_warning_band() -> None:
     """The 2100-2199 band auto-classifies as warning regardless of the
     explicit ``_WARNING_CODES`` set — this covers the data-farm
     connectivity codes (2103-2108) without enumerating them.
@@ -1628,7 +1702,7 @@ def test_wrapper_error_warning_classification_in_warning_band():
 # ---------------------------------------------------------------------------
 
 
-def test_settled_cash_in_monetary_account_value_tags():
+def test_settled_cash_in_monetary_account_value_tags() -> None:
     """``SettledCash`` ships in IBKR's ``AccountSummaryTags.AllTags`` and
     in our default ``reqAccountSummaryAsync`` tag string. Without it on
     the whitelist, ``AccountValue.decimalValue`` returns ``None`` for
@@ -1651,7 +1725,7 @@ def test_settled_cash_in_monetary_account_value_tags():
     assert av.decimalValue == Decimal("12345.67")
 
 
-def test_account_summary_default_tags_are_all_whitelisted():
+def test_account_summary_default_tags_are_all_whitelisted() -> None:
     """Every monetary tag we send in ``reqAccountSummaryAsync``'s default
     string must resolve to a Decimal via ``AccountValue.decimalValue``.
     Drift here means a TWS account-summary reply silently degrades to
@@ -1694,7 +1768,7 @@ def test_account_summary_default_tags_are_all_whitelisted():
         assert tag in MONETARY_ACCOUNT_VALUE_TAGS, f"missing {tag!r}"
 
 
-def test_account_download_end_settles_future_after_values_and_portfolio():
+def test_account_download_end_settles_future_after_values_and_portfolio() -> None:
     """``reqAccountUpdates(True)`` must only resolve the user-visible
     ``accountValues`` future once ``accountDownloadEnd`` arrives. Until
     then ``updateAccountValue`` and ``updatePortfolio`` rows accumulate
@@ -1732,7 +1806,7 @@ def test_account_download_end_settles_future_after_values_and_portfolio():
     assert 265598 in ib.wrapper.portfolio["DU1"]
 
 
-def test_update_portfolio_drops_zero_size_position_row():
+def test_update_portfolio_drops_zero_size_position_row() -> None:
     """When TWS sends a ``updatePortfolio`` row with size 0, the wrapper
     must drop the cached entry rather than store a zero-row that user
     code then has to filter out. ``Decimal('0')`` and ``None`` (no wire
@@ -1769,7 +1843,7 @@ def test_update_portfolio_drops_zero_size_position_row():
     assert 265598 not in ib.wrapper.portfolio["DU1"]
 
 
-def test_position_drops_zero_and_appends_to_live_request():
+def test_position_drops_zero_and_appends_to_live_request() -> None:
     """Closing a position (size 0) must drop the cached entry, while
     every row also appends to the active ``reqPositionsAsync`` future
     accumulator so the singleton drains correctly on ``positionEnd``.
@@ -1796,7 +1870,7 @@ def test_position_drops_zero_and_appends_to_live_request():
     assert len(drained) == 2
 
 
-def test_managed_accounts_populates_account_list_on_comma_separated_payload():
+def test_managed_accounts_populates_account_list_on_comma_separated_payload() -> None:
     """``managedAccounts`` arrives once at startup with a CSV payload.
     Empty entries (trailing comma) must be filtered so user code reading
     ``IB.managedAccounts()`` never sees a blank account name.
@@ -1811,7 +1885,7 @@ def test_managed_accounts_populates_account_list_on_comma_separated_payload():
     assert ib.wrapper.accounts == ["DU4"]
 
 
-def test_receive_fa_settles_request_fa_future_with_xml_payload():
+def test_receive_fa_settles_request_fa_future_with_xml_payload() -> None:
     """``receiveFA`` carries an XML body the user awaits via
     ``IB.requestFA(faDataType)``. The XML payload must round-trip
     end-to-end (no charset truncation, no field reorder) and the
@@ -1831,7 +1905,7 @@ def test_receive_fa_settles_request_fa_future_with_xml_payload():
     assert future.result() == xml
 
 
-def test_replace_fa_end_does_not_raise_on_unknown_reqid():
+def test_replace_fa_end_does_not_raise_on_unknown_reqid() -> None:
     """``replaceFAEnd`` ships back a ``(reqId, text)`` confirmation.
     The current ``IB.replaceFA`` doesn't open a waiter, so the wrapper
     handler accepts the call as a no-op — but it must NOT raise on an
@@ -1842,7 +1916,7 @@ def test_replace_fa_end_does_not_raise_on_unknown_reqid():
     ib.wrapper.replaceFAEnd(99999, "0|Replace successful")
 
 
-def test_account_summary_end_settles_per_reqid_future():
+def test_account_summary_end_settles_per_reqid_future() -> None:
     """``accountSummary`` emits one row per (account, tag) and the
     waiter resolves only on ``accountSummaryEnd(reqId)``. Rows must
     accumulate into ``acctSummary`` keyed by (account, tag, currency)."""
@@ -1862,7 +1936,7 @@ def test_account_summary_end_settles_per_reqid_future():
     assert future.done()
 
 
-def test_account_update_multi_carries_model_code_into_accumulator_key():
+def test_account_update_multi_carries_model_code_into_accumulator_key() -> None:
     """``accountUpdateMulti`` differs from ``updateAccountValue`` by
     carrying a model-code dimension. The accumulator key must include
     it so two model-code variants of the same tag don't collide.
@@ -1883,15 +1957,15 @@ def test_account_update_multi_carries_model_code_into_accumulator_key():
 # ---------------------------------------------------------------------------
 
 
-def test_peg_best_up_to_mid_sends_infinity():
+def test_peg_best_up_to_mid_sends_infinity() -> None:
     """COMPETE_AGAINST_BEST_OFFSET_UP_TO_MID is +Infinity, and the
     PlaceOrderRequest carries it as the double +Infinity."""
-    order = Order(orderType="PEG BEST", competeAgainstBestOffset=math.inf)
+    order = Order(orderType="PEG BEST", competeAgainstBestOffset=Decimal("Infinity"))
     proto = createPlaceOrderRequestProto(1, Contract(conId=1), order)
     assert proto.order.competeAgainstBestOffset == math.inf
 
 
-def test_safe_decimal_rejects_every_ibkr_unset_sentinel_string():
+def test_safe_decimal_rejects_every_ibkr_unset_sentinel_string() -> None:
     """The ``_DECIMAL_UNSET_STRINGS`` set must cover every wire string
     IBKR's ``decode(Decimal, fields)`` (utils.py) treats as the
     UNSET_DECIMAL sentinel — UNSET_INTEGER, UNSET_LONG, UNSET_DOUBLE
@@ -1917,7 +1991,7 @@ def test_safe_decimal_rejects_every_ibkr_unset_sentinel_string():
         assert safe_decimal(variant) is None, f"variant {variant!r} must coerce to None"
 
 
-def test_safe_decimal_rejects_infinity_strings_for_decimal_field():
+def test_safe_decimal_rejects_infinity_strings_for_decimal_field() -> None:
     """Decimal-typed wire fields with ``"Infinity"``/``"-Infinity"`` must
     coerce to ``None``. ``Decimal('Infinity')`` is a legitimate Decimal
     value, but for IBKR-domain Decimal fields (size, quantity, fees)
@@ -1930,7 +2004,7 @@ def test_safe_decimal_rejects_infinity_strings_for_decimal_field():
     assert safe_decimal("Infinite") is None  # not a valid Decimal at all
 
 
-def test_safe_decimal_preserves_high_precision_for_position_fields():
+def test_safe_decimal_preserves_high_precision_for_position_fields() -> None:
     """Position quantities can have >15 decimal digits (fractional shares).
     ``safe_decimal`` must not round-trip through ``float`` and lose
     precision — the IBKR wire format is a string for exactly this reason.
@@ -1942,7 +2016,7 @@ def test_safe_decimal_preserves_high_precision_for_position_fields():
     assert str(result) == high_precision
 
 
-def test_format_proto_double_strips_trailing_zeros_and_decimal():
+def test_format_proto_double_strips_trailing_zeros_and_decimal() -> None:
     """``format_proto_double`` matches IBKR's ``floatMaxString`` shape:
     whole numbers come back without ``.``, fractions strip trailing zeros.
     """
@@ -1958,7 +2032,7 @@ def test_format_proto_double_strips_trailing_zeros_and_decimal():
 # ---------------------------------------------------------------------------
 
 
-def test_scanner_subscription_filter_options_round_trip_on_proto():
+def test_scanner_subscription_filter_options_round_trip_on_proto() -> None:
     """``reqScannerSubscription`` accepts a ``scannerSubscriptionFilterOptions``
     TagValue list (per IBKR's signature). The request must serialize
     those TagValues into the wire ``map<string, string>`` field.
@@ -1979,7 +2053,7 @@ def test_scanner_subscription_filter_options_round_trip_on_proto():
     assert not dict(proto.scannerSubscription.scannerSubscriptionOptions)
 
 
-def test_scanner_subscription_options_round_trip_on_proto():
+def test_scanner_subscription_options_round_trip_on_proto() -> None:
     """The IBKR-internal ``scannerSubscriptionOptions`` TagValue list
     must round-trip too — accepting it on the public surface preserves
     parity with IBKR's ``reqScannerSubscription(reqId, sub, options,
@@ -1997,7 +2071,7 @@ def test_scanner_subscription_options_round_trip_on_proto():
     }
 
 
-def test_scanner_subscription_empty_option_lists_leave_proto_maps_unset():
+def test_scanner_subscription_empty_option_lists_leave_proto_maps_unset() -> None:
     """``None`` and ``[]`` both must leave the wire map fields unset —
     empty lists are skipped, so the wire frame is byte-identical to the
     no-option request.
@@ -2021,7 +2095,7 @@ def test_scanner_subscription_empty_option_lists_leave_proto_maps_unset():
     assert not dict(a.scannerSubscription.scannerSubscriptionFilterOptions)
 
 
-def test_news_article_request_carries_options_into_proto_map():
+def test_news_article_request_carries_options_into_proto_map() -> None:
     """``newsArticleOptions`` round-trips into the proto's
     ``map<string, string>`` field — accepting it on the request keeps
     parity with ``reqNewsArticle(reqId, providerCode, articleId,
@@ -2040,7 +2114,7 @@ def test_news_article_request_carries_options_into_proto_map():
     assert dict(proto.newsArticleOptions) == {"k": "v"}
 
 
-def test_historical_news_request_carries_options_into_proto_map():
+def test_historical_news_request_carries_options_into_proto_map() -> None:
     """``historicalNewsOptions`` reaches the wire map field on the proto
     path."""
 
@@ -2058,7 +2132,7 @@ def test_historical_news_request_carries_options_into_proto_map():
     assert dict(proto.historicalNewsOptions) == {"a": "b", "c": "d"}
 
 
-def test_news_request_options_default_unset():
+def test_news_request_options_default_unset() -> None:
     """Default-call (no options arg) must leave the wire map field
     unset — preserving wire compatibility for callers that don't
     supply options.
@@ -2083,7 +2157,7 @@ def test_news_request_options_default_unset():
 # ---------------------------------------------------------------------------
 
 
-def test_scanner_data_combo_legs_str_propagates_to_scan_data():
+def test_scanner_data_combo_legs_str_propagates_to_scan_data() -> None:
     """``ScannerDataElement.comboKey`` is the wire's combo description
     for combo scanners — the converter must surface it through the
     wrapper as ``ScanData.legsStr`` so user code that switches on
@@ -2107,7 +2181,7 @@ def test_scanner_data_combo_legs_str_propagates_to_scan_data():
     assert elt.benchmark == "SPX"
 
 
-def test_tick_news_timestamp_preserves_full_int64_milliseconds():
+def test_tick_news_timestamp_preserves_full_int64_milliseconds() -> None:
     """The wire ``timestamp`` is int64 millis since epoch — values past
     2038 must not wrap. The args dataclass stores ``int`` so Python
     arbitrary-precision keeps the full value through to the wrapper.
@@ -2128,7 +2202,7 @@ def test_tick_news_timestamp_preserves_full_int64_milliseconds():
     assert args.timeStamp > 2**31
 
 
-def test_news_bulletin_msg_type_int_passes_through_unchanged():
+def test_news_bulletin_msg_type_int_passes_through_unchanged() -> None:
     """``msgType`` is the IBKR enum (1=regular, 2=exchange-unavailable,
     3=exchange-available-again) — the converter does not interpret or
     remap it; the raw int reaches the wrapper / domain object so user
@@ -2147,7 +2221,7 @@ def test_news_bulletin_msg_type_int_passes_through_unchanged():
         assert args.msgId == 100 + raw
 
 
-def test_news_article_binary_pdf_articletype_preserved():
+def test_news_article_binary_pdf_articletype_preserved() -> None:
     """``articleType=1`` is IBKR's "binary PDF, base64-encoded as a
     string" indicator — the converter must surface the discriminator
     so user code can decode the base64 payload. ``articleText`` stays
@@ -2164,7 +2238,7 @@ def test_news_article_binary_pdf_articletype_preserved():
     assert args.articleText == "JVBERi0xLjQK"
 
 
-def test_scanner_parameters_xml_passes_through_without_truncation():
+def test_scanner_parameters_xml_passes_through_without_truncation() -> None:
     """``ScannerParameters`` carries a multi-MB XML payload — the
     converter must not truncate / re-encode / strip it. User code parses
     XML client-side."""
@@ -2182,7 +2256,7 @@ def test_scanner_parameters_xml_passes_through_without_truncation():
 # ---------------------------------------------------------------------------
 
 
-def test_proto_bond_contract_data_dispatches_to_bond_wrapper_method():
+def test_proto_bond_contract_data_dispatches_to_bond_wrapper_method() -> None:
     """BondContractData (msgId 18) must dispatch to
     ``Wrapper.bondContractDetails`` — NOT to ``contractDetails``.
 
@@ -2199,13 +2273,17 @@ def test_proto_bond_contract_data_dispatches_to_bond_wrapper_method():
     original_bond = ib.wrapper.bondContractDetails
     original_plain = ib.wrapper.contractDetails
 
-    def bond_spy(reqId, details):
-        bond_calls.append((reqId, details.contract.symbol if details.contract else ""))
-        return original_bond(reqId, details)
+    def bond_spy(reqId: int, contractDetails: ibi.ContractDetails) -> None:
+        bond_calls.append(
+            (reqId, contractDetails.contract.symbol if contractDetails.contract else "")
+        )
+        return original_bond(reqId, contractDetails)
 
-    def plain_spy(reqId, details):
-        plain_calls.append((reqId, details.contract.symbol if details.contract else ""))
-        return original_plain(reqId, details)
+    def plain_spy(reqId: int, contractDetails: ibi.ContractDetails) -> None:
+        plain_calls.append(
+            (reqId, contractDetails.contract.symbol if contractDetails.contract else "")
+        )
+        return original_plain(reqId, contractDetails)
 
     # Monkey-patch the bound methods on the instance — overrides the
     # alias chain so we can tell which dispatch site fired.
@@ -2225,7 +2303,7 @@ def test_proto_bond_contract_data_dispatches_to_bond_wrapper_method():
     assert plain_calls == []
 
 
-def test_proto_contract_data_dispatches_to_plain_wrapper_method():
+def test_proto_contract_data_dispatches_to_plain_wrapper_method() -> None:
     """Sanity twin: msgId 10 (ContractData, non-bond) still routes to
     ``Wrapper.contractDetails`` — only the BOND msgId 18 reroutes."""
     ib = ibi.IB()
@@ -2235,12 +2313,12 @@ def test_proto_contract_data_dispatches_to_plain_wrapper_method():
 
     original_plain = ib.wrapper.contractDetails
 
-    def bond_spy(reqId, details):
+    def bond_spy(reqId: int, contractDetails: ibi.ContractDetails) -> None:
         bond_calls.append(reqId)
 
-    def plain_spy(reqId, details):
+    def plain_spy(reqId: int, contractDetails: ibi.ContractDetails) -> None:
         plain_calls.append(reqId)
-        return original_plain(reqId, details)
+        return original_plain(reqId, contractDetails)
 
     ib.wrapper.bondContractDetails = bond_spy  # type: ignore[method-assign]
     ib.wrapper.contractDetails = plain_spy  # type: ignore[method-assign]
@@ -2263,7 +2341,7 @@ def test_proto_contract_data_dispatches_to_plain_wrapper_method():
 # ---------------------------------------------------------------------------
 
 
-def test_proto_price_condition_full_round_trip():
+def test_proto_price_condition_full_round_trip() -> None:
     """``PriceCondition`` carries every ContractCondition + Operator
     field — connector, isMore, conId, exch, price, triggerMethod —
     onto the flat OrderCondition wire proto. Encode-then-decode must
@@ -2306,7 +2384,7 @@ def test_proto_price_condition_full_round_trip():
     assert out.triggerMethod == 2
 
 
-def test_proto_execution_condition_no_is_more_field():
+def test_proto_execution_condition_no_is_more_field() -> None:
     """``ExecutionCondition`` is the only condition that does NOT
     carry ``isMore`` — its dataclass omits the attribute, the wire
     encoder must skip the optional field, and the decoder must
@@ -2334,7 +2412,7 @@ def test_proto_execution_condition_no_is_more_field():
     assert not hasattr(decoded[0], "isMore")
 
 
-def test_proto_volume_and_percent_change_conditions_round_trip():
+def test_proto_volume_and_percent_change_conditions_round_trip() -> None:
     """``VolumeCondition`` and ``PercentChangeCondition`` extend
     ``ContractCondition`` — they carry conId + exch on top of the
     operator-condition fields and a per-subclass scalar (volume /
@@ -2363,7 +2441,7 @@ def test_proto_volume_and_percent_change_conditions_round_trip():
     assert decoded[1].isMore is False
 
 
-def test_proto_margin_and_time_conditions_round_trip():
+def test_proto_margin_and_time_conditions_round_trip() -> None:
     """``MarginCondition`` (percent) and ``TimeCondition`` (time
     string) extend only ``OperatorCondition`` — they carry isMore +
     their value, no conId / exchange. Must round-trip to their exact
@@ -2387,7 +2465,7 @@ def test_proto_margin_and_time_conditions_round_trip():
     assert decoded[1].isMore is False
 
 
-def test_proto_hedge_param_decode_requires_hedge_type():
+def test_proto_hedge_param_decode_requires_hedge_type() -> None:
     """Decoder pairing rule: ``hedgeParam`` is only consumed when a
     matching ``hedgeType`` is present. A malformed wire frame with a stray hedgeParam (no hedgeType)
     must NOT surface that param onto the domain object.
@@ -2402,7 +2480,7 @@ def test_proto_hedge_param_decode_requires_hedge_type():
     assert decoded.hedgeParam != "stale"
 
 
-def test_proto_algo_params_paired_with_algo_strategy():
+def test_proto_algo_params_paired_with_algo_strategy() -> None:
     """``algoParams`` is meaningful only with a non-empty
     ``algoStrategy``. The decoder must consume algoParams only when
     algoStrategy is present.
@@ -2417,7 +2495,7 @@ def test_proto_algo_params_paired_with_algo_strategy():
     assert not decoded.algoParams
 
 
-def test_proto_combo_leg_full_field_set_round_trip():
+def test_proto_combo_leg_full_field_set_round_trip() -> None:
     """ComboLeg carries 8 fields — conId, ratio, action, exchange,
     openClose, shortSaleSlot, designatedLocation, exemptCode. Plus
     the parallel ``perLegPrice`` from the matching ``OrderComboLeg``.
@@ -2461,7 +2539,7 @@ def test_proto_combo_leg_full_field_set_round_trip():
     assert rebuilt.exemptCode == 3
 
 
-def test_proto_combo_leg_default_exempt_code_writes_minus_one():
+def test_proto_combo_leg_default_exempt_code_writes_minus_one() -> None:
     """``ComboLeg.exemptCode`` defaults to ``-1`` in the domain
     dataclass — that's the real wire value meaning "not exempt".
     Only ``UNSET_INTEGER`` suppresses the write, so ``-1`` flows through;
@@ -2482,7 +2560,7 @@ def test_proto_combo_leg_default_exempt_code_writes_minus_one():
     assert rebuilt.exemptCode == -1
 
 
-def test_proto_scale_family_default_unset_skipped():
+def test_proto_scale_family_default_unset_skipped() -> None:
     """Scale family (10 fields) must use UNSET-sentinel guards — the
     UNSET_DOUBLE / UNSET_INTEGER defaults must NOT land on the wire
     when the user has not opted into a scale order.
@@ -2504,7 +2582,7 @@ def test_proto_scale_family_default_unset_skipped():
     assert not proto.HasField("scaleRandomPercent")
 
 
-def test_proto_what_if_flag_round_trip():
+def test_proto_what_if_flag_round_trip() -> None:
     """``Order.whatIf`` is a bool — must round-trip True intact.
     Skipped on encode when False (default) since the encoder uses
     truthy semantics for the bool.
@@ -2524,7 +2602,7 @@ def test_proto_what_if_flag_round_trip():
     assert not proto2.HasField("whatIf")
 
 
-def test_proto_smart_combo_routing_params_round_trip():
+def test_proto_smart_combo_routing_params_round_trip() -> None:
     """``smartComboRoutingParams`` is a TagValue list — only meaningful
     on BAG-secType orders. The proto encoder writes them onto the
     Order map; round-trip must preserve all entries.
@@ -2546,7 +2624,7 @@ def test_proto_smart_combo_routing_params_round_trip():
     assert pairs == {"NonGuaranteed": "1", "LeavesDeltaAfterSubmit": "100"}
 
 
-def test_proto_pegged_to_benchmark_family_round_trip():
+def test_proto_pegged_to_benchmark_family_round_trip() -> None:
     """The peg-to-benchmark family — ``referenceContractId``,
     ``peggedChangeAmount``, ``referenceChangeAmount``,
     ``referenceExchangeId``, ``isPeggedChangeAmountDecrease`` —
@@ -2576,7 +2654,7 @@ def test_proto_pegged_to_benchmark_family_round_trip():
     assert decoded.isPeggedChangeAmountDecrease is True
 
 
-def test_proto_adjusted_order_family_round_trip():
+def test_proto_adjusted_order_family_round_trip() -> None:
     """The adjusted-order family — ``adjustedOrderType``,
     ``triggerPrice``, ``lmtPriceOffset``, ``adjustedStopPrice``,
     ``adjustedStopLimitPrice``, ``adjustedTrailingAmount``,
@@ -2617,7 +2695,9 @@ def test_proto_adjusted_order_family_round_trip():
 # ---------------------------------------------------------------------------
 
 
-def test_late_tick_after_cancel_is_silent_for_every_tick_handler(caplog):
+def test_late_tick_after_cancel_is_silent_for_every_tick_handler(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """Every tick handler that looks up a Ticker by reqId must be silent
     when the reqId is unknown — TWS keeps emitting a few ticks for ~1-2
     seconds after :meth:`IB.cancelMktData` / ``cancelTickByTickData``
@@ -2650,7 +2730,7 @@ def test_late_tick_after_cancel_is_silent_for_every_tick_handler(caplog):
     assert caplog.records == []
 
 
-def test_subscription_close_idempotent_across_tick_kinds():
+def test_subscription_close_idempotent_across_tick_kinds() -> None:
     """Closing a Subscription twice (e.g. user double-cancel + reconnect
     teardown) must not raise and must not re-issue the cancel."""
 
@@ -2682,7 +2762,7 @@ def test_subscription_close_idempotent_across_tick_kinds():
     assert len(ib.wrapper.subscriptions) == 0
 
 
-def test_concurrent_market_data_subscriptions_only_one_cancel_per_kind():
+def test_concurrent_market_data_subscriptions_only_one_cancel_per_kind() -> None:
     """Two distinct kinds (mktData + tickByTick "Last") on the same
     contract get distinct reqIds and the registry tracks them
     independently. Cancelling one must not cancel the other."""
@@ -2709,7 +2789,7 @@ def test_concurrent_market_data_subscriptions_only_one_cancel_per_kind():
     assert ib.wrapper.subscriptions.get_ticker(201) is ticker
 
 
-def test_market_depth_l2_delete_out_of_bounds_is_silent_no_op():
+def test_market_depth_l2_delete_out_of_bounds_is_silent_no_op() -> None:
     """``updateMktDepthL2`` operation 2 (delete) at a row past the end of
     the book must be a no-op — TWS occasionally sends a delete
     for a level that was already removed by a prior reset event."""
@@ -2733,7 +2813,7 @@ def test_market_depth_l2_delete_out_of_bounds_is_silent_no_op():
     assert ticker.domBids == ()
 
 
-def test_pnl_single_subscription_mutates_in_place_for_user_references():
+def test_pnl_single_subscription_mutates_in_place_for_user_references() -> None:
     """A user reference to ``PnLSingleSub.pnlSingle`` must observe live
     updates — the ``pnlSingle`` callback updates the existing object in
     place rather than replacing it."""
@@ -2762,7 +2842,7 @@ def test_pnl_single_subscription_mutates_in_place_for_user_references():
     assert user_held.value == 1234.5
 
 
-def test_singleton_request_third_caller_attaches_after_two_sharers():
+def test_singleton_request_third_caller_attaches_after_two_sharers() -> None:
     """A shared request counts every attached caller, not just the first
     attach: a third caller attaches to the same request."""
 
@@ -2777,7 +2857,7 @@ def test_singleton_request_third_caller_attaches_after_two_sharers():
     assert req is not None and req.followers == [s.future for s in shares]
 
 
-def test_ticker_post_init_resets_every_float_field_to_defaults_unset():
+def test_ticker_post_init_resets_every_float_field_to_defaults_unset() -> None:
     """Ticker has six odd-lot float fields. ``__post_init__`` must
     reset every float-typed Ticker field to ``defaults.unset`` so a
     user with a non-NaN ``IBDefaults.unset`` (e.g. ``-1.0``) sees
@@ -2806,7 +2886,7 @@ def test_ticker_post_init_resets_every_float_field_to_defaults_unset():
         assert getattr(ticker, field_name) == sentinel, field_name
 
 
-def test_late_data_after_set_result_does_not_corrupt_user_container():
+def test_late_data_after_set_result_does_not_corrupt_user_container() -> None:
     """A stray data row arriving after ``set_result`` must not append
     to the now-resolved future's container — the registry pop guards
     the accumulator from late writes."""
@@ -2814,21 +2894,36 @@ def test_late_data_after_set_result_does_not_corrupt_user_container():
     ib = ibi.IB()
     req = ib.wrapper.requests.historicalData.open(ReqIdKey(500))
     container = req.container
-    bar1 = BarData(date="20251020 15:00:00", open=1, high=2, low=0, close=1, volume=10)
+    bar1 = BarData(
+        # The wire string, as the decoder passes it; BarData.date says date.
+        date="20251020 15:00:00",  # type: ignore[arg-type]
+        open=Decimal(1),
+        high=Decimal(2),
+        low=Decimal(0),
+        close=Decimal(1),
+        volume=Decimal(10),
+    )
     ib.wrapper.historicalData(500, bar1)
 
     ib.wrapper.historicalDataEnd(500, "", "")
     snapshot_len = len(container)
 
     # Stray late bar — must NOT mutate the user-held container.
-    bar2 = BarData(date="20251020 15:01:00", open=1, high=2, low=0, close=1, volume=20)
+    bar2 = BarData(
+        date="20251020 15:01:00",  # type: ignore[arg-type]
+        open=Decimal(1),
+        high=Decimal(2),
+        low=Decimal(0),
+        close=Decimal(1),
+        volume=Decimal(20),
+    )
     ib.wrapper.historicalData(500, bar2)
 
     assert len(container) == snapshot_len
     assert ReqIdKey(500) not in ib.wrapper.requests
 
 
-def test_disconnect_during_callback_reentry_does_not_raise():
+def test_disconnect_during_callback_reentry_does_not_raise() -> None:
     """A user callback during ``connectionClosed`` event handling that
     mutates ``self.trades`` must not trip
     ``RuntimeError: dictionary changed size during iteration`` — the
@@ -2837,7 +2932,7 @@ def test_disconnect_during_callback_reentry_does_not_raise():
     ib = ibi.IB()
     ib.wrapper.clientId = 0
 
-    def add_trade_during_status_emit(t):
+    def add_trade_during_status_emit(t: Trade) -> None:
         # User code mutating ``self.trades`` during the iteration —
         # historically a RuntimeError.
         if len(ib.wrapper.trades) < 3:
@@ -2871,7 +2966,7 @@ def test_disconnect_during_callback_reentry_does_not_raise():
 # ---------------------------------------------------------------------------
 
 
-def test_proto_msg_handlers_cover_every_ibkr_canonical_msg_id():
+def test_proto_msg_handlers_cover_every_ibkr_canonical_msg_id() -> None:
     """``_PROTO_MSG_CLASSES`` must mirror every msgId in IBKR's
     reference ``Decoder.msgId2handleInfoProtoBuf`` map.
 
@@ -2985,7 +3080,7 @@ def test_proto_msg_handlers_cover_every_ibkr_canonical_msg_id():
     )
 
 
-def test_tick_efp_text_frame_reads_all_nine_fields():
+def test_tick_efp_text_frame_reads_all_nine_fields() -> None:
     """``tickEFP`` (msgId 47) carries 9 payload fields after
     msgId+version: reqId, tickType, basisPoints, formattedBasisPoints,
     totalDividends, holdDays, futureLastTradeDate, dividendImpact,
@@ -2996,7 +3091,7 @@ def test_tick_efp_text_frame_reads_all_nine_fields():
     ``tickEFP`` has no protobuf form, so TWS sends it as a text frame.
     """
     ib = ibi.IB()
-    captured: list[tuple] = []
+    captured: list[tuple[TickEFPArg, ...]] = []
     ib.wrapper.tickEFP = lambda *args: captured.append(args)  # type: ignore[method-assign]
 
     # msgId, version, then the 9 EFP fields, already split on NUL.
@@ -3020,7 +3115,9 @@ def test_tick_efp_text_frame_reads_all_nine_fields():
     )
 
 
-def test_proto_dispatch_does_not_invoke_raw_proto_wrapper_hooks_we_do_not_expose():
+def test_proto_dispatch_does_not_invoke_raw_proto_wrapper_hooks_we_do_not_expose() -> (
+    None
+):
     """Locks current behaviour: for the ~78 message families where IBKR
     invokes a ``Wrapper.xxxProtoBuf(proto)`` hook BEFORE the decoded
     callback, we currently invoke only the decoded callback — the raw
@@ -3048,7 +3145,7 @@ def test_proto_dispatch_does_not_invoke_raw_proto_wrapper_hooks_we_do_not_expose
     assert hasattr(ib.wrapper, "updateConfigResponseProtoBuf")
 
 
-def test_public_dataclasses_re_exported_at_package_root():
+def test_public_dataclasses_re_exported_at_package_root() -> None:
     """Public dataclasses surfaced through ``IB`` method signatures or
     other public dataclasses must be importable from ``ib_async`` directly.
 
@@ -3073,7 +3170,7 @@ def test_public_dataclasses_re_exported_at_package_root():
         assert name in _root.__all__, f"{name} missing from ib_async.__all__"
 
 
-def test_py_typed_marker_present():
+def test_py_typed_marker_present() -> None:
     """PEP 561 — ``ib_async/py.typed`` is an empty marker file telling
     downstream type checkers (mypy, pyright) that this package ships
     inline type hints. Without it, users get implicit-Any for every
@@ -3085,7 +3182,7 @@ def test_py_typed_marker_present():
     assert marker.is_file(), f"PEP 561 marker missing at {marker}"
 
 
-def test_every_ib_async_method_has_docstring():
+def test_every_ib_async_method_has_docstring() -> None:
     """Audit lock — every public ``IB.*Async`` method must carry at
     least a one-line docstring. Many delegate to documented sync
     siblings; the sibling pointer is enough. Without this lock new
@@ -3093,7 +3190,9 @@ def test_every_ib_async_method_has_docstring():
     surface contract.
     """
 
-    src = pathlib.Path(inspect.getsourcefile(ib_async.IB)).read_text(encoding="utf-8")
+    source = inspect.getsourcefile(ib_async.IB)
+    assert source is not None
+    src = pathlib.Path(source).read_text(encoding="utf-8")
     tree = ast.parse(src)
     missing: list[str] = []
     for node in ast.walk(tree):
@@ -3110,7 +3209,7 @@ def test_every_ib_async_method_has_docstring():
     assert not missing, f"IB.*Async methods missing docstring: {missing}"
 
 
-def test_contract_subclass_round_trip_equality():
+def test_contract_subclass_round_trip_equality() -> None:
     """``Stock('AAPL') == Stock('AAPL')`` is documented behaviour and
     user code (caches, dedup) relies on it. ``Contract.__eq__`` falls
     back to ``dataclassAsDict`` equality when ``conId`` is unset, so
@@ -3131,7 +3230,7 @@ def test_contract_subclass_round_trip_equality():
     assert isinstance(ibi.Contract.recreate(ibi.Stock("AAPL")), ibi.Stock)
 
 
-def test_contract_create_routes_news_and_event_secTypes():
+def test_contract_create_routes_news_and_event_secTypes() -> None:
     """``Contract.create(secType='NEWS' | 'EVENT' | 'EC')`` returns a
     plain ``Contract`` rather than raising on the unknown subclass —
     these are real IBKR security types we don't have specialised
@@ -3145,7 +3244,7 @@ def test_contract_create_routes_news_and_event_secTypes():
         assert c.symbol == "X"
 
 
-def test_order_convenience_constructors_coerce_decimal():
+def test_order_convenience_constructors_coerce_decimal() -> None:
     """``LimitOrder``, ``MarketOrder``, ``StopOrder``, ``StopLimitOrder``
     all accept ``Decimal | float | int | str`` for monetary fields and
     funnel through ``finiteDecimal`` so binary-float imprecision (e.g.
@@ -3180,7 +3279,9 @@ def test_order_convenience_constructors_coerce_decimal():
 # ---------------------------------------------------------------------------
 
 
-def test_truncated_tick_efp_text_frame_is_logged(caplog):
+def test_truncated_tick_efp_text_frame_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """A tickEFP text frame with fewer fields than the message carries
     fails to unpack. ``processText`` catches and logs the field list;
     the connection survives.
@@ -3193,13 +3294,13 @@ def test_truncated_tick_efp_text_frame_is_logged(caplog):
     assert "fields=['47', '1', '42', '38']" in caplog.text
 
 
-def test_oversized_tick_efp_text_frame_absorbs_trailing_fields():
+def test_oversized_tick_efp_text_frame_absorbs_trailing_fields() -> None:
     """Trailing fields past the nine tickEFP fields are ignored. They
     are not read as part of the tick. No exception; no corruption of
     state.
     """
     ib = ibi.IB()
-    captured: list = []
+    captured: list[tuple[TickEFPArg, ...]] = []
     ib.wrapper.tickEFP = lambda *a: captured.append(a)  # type: ignore[method-assign]
 
     # 11-field tickEFP plus 5 trailing junk fields.
@@ -3228,7 +3329,9 @@ def test_oversized_tick_efp_text_frame_absorbs_trailing_fields():
     assert captured == [(42, 38, 12.5, "+12.50", 100.25, 30, "20251220", 0.75, 2.50)]
 
 
-def test_wrong_type_tick_efp_text_field_is_logged(caplog):
+def test_wrong_type_tick_efp_text_field_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """tickEFP expects an int reqId but the wire field is the literal
     string ``"abc"``. ``int()`` raises ``ValueError``; ``processText``
     catches and logs.
@@ -3254,7 +3357,9 @@ def test_wrong_type_tick_efp_text_field_is_logged(caplog):
     assert "Error for tickEFP with fields=" in caplog.text
 
 
-def test_unread_text_msg_id_is_counted_and_logged(caplog):
+def test_unread_text_msg_id_is_counted_and_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """A text frame other than tickEFP is not read. ``processText``
     counts it as unknown and logs a warning naming its id. Connection
     survives.
@@ -3266,7 +3371,7 @@ def test_unread_text_msg_id_is_counted_and_logged(caplog):
     assert "Text message 56 is not read" in caplog.text
 
 
-def test_process_proto_buf_empty_payload_does_not_raise():
+def test_process_proto_buf_empty_payload_does_not_raise() -> None:
     """Scenario 5: empty payload b''. ``proto.ParseFromString(b'')``
     succeeds; every field is at default; ``HasField`` checks return
     False uniformly. The handler must not raise ``KeyError`` or wedge.
@@ -3276,7 +3381,9 @@ def test_process_proto_buf_empty_payload_does_not_raise():
     ib.client.decoder.processProtoBuf(4, b"")
 
 
-def test_process_proto_buf_empty_payload_logs_no_error(caplog):
+def test_process_proto_buf_empty_payload_logs_no_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """The empty-payload case is benign: no error log, just silent
     drop (HasField returned False for everything → empty error frame
     forwarded to wrapper.error which will route to its warning path).
@@ -3288,13 +3395,13 @@ def test_process_proto_buf_empty_payload_logs_no_error(caplog):
     assert "Error decoding" not in caplog.text
 
 
-def test_process_proto_buf_oversized_payload_round_trips():
+def test_process_proto_buf_oversized_payload_round_trips() -> None:
     """Scenario 6: a payload larger than expected (extra unknown
     proto fields tacked on) must round-trip — proto wire format is
     forward-compatible, unknown tags are skipped.
     """
     ib = ibi.IB()
-    captured: list = []
+    captured: list[tuple[ErrorArg, ...]] = []
     ib.wrapper.error = lambda *a, **kw: captured.append(a)  # type: ignore[method-assign]
 
     proto = ErrorMessage_pb2.ErrorMessage()
@@ -3311,7 +3418,9 @@ def test_process_proto_buf_oversized_payload_round_trips():
     assert [call[:2] for call in captured] == [(7, 200)]
 
 
-def test_process_proto_buf_text_frame_routed_as_proto_logs(caplog):
+def test_process_proto_buf_text_frame_routed_as_proto_logs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """Scenario 10: a NUL-separated text frame mistakenly handed to
     ``processProtoBuf``. ``ParseFromString`` raises ``DecodeError``;
     the handler catches and logs at error level. Connection survives.
@@ -3323,7 +3432,7 @@ def test_process_proto_buf_text_frame_routed_as_proto_logs(caplog):
     assert "Error decoding protobuf msg 4 (" in caplog.text
 
 
-def test_process_proto_buf_malformed_does_not_wedge_other_msgids():
+def test_process_proto_buf_malformed_does_not_wedge_other_msgids() -> None:
     """Scenario 14 (audit task #115): a malformed payload for one
     canonical msgId must not affect the dispatch table or any
     subsequent message. After a malformed frame, the next valid frame
@@ -3335,7 +3444,7 @@ def test_process_proto_buf_malformed_does_not_wedge_other_msgids():
     eventually drains it via ``Wrapper.disconnected``.
     """
     ib = ibi.IB()
-    captured: list = []
+    captured: list[tuple[ErrorArg, ...]] = []
     ib.wrapper.error = lambda *a, **kw: captured.append(a)  # type: ignore[method-assign]
 
     # 1) Malformed payload for openOrder (canonical 5) — drops with log.
@@ -3352,7 +3461,7 @@ def test_process_proto_buf_malformed_does_not_wedge_other_msgids():
     assert captured[0][1] == 321
 
 
-def test_safe_decimal_passthrough_decimal_input():
+def test_safe_decimal_passthrough_decimal_input() -> None:
     """Scenario 8 first half: ``Decimal('-1')`` round-trips through
     ``safe_decimal`` — the negative sentinel that IBKR uses for some
     legitimately-unset numeric fields stays as ``Decimal('-1')``,
@@ -3365,7 +3474,7 @@ def test_safe_decimal_passthrough_decimal_input():
     assert safe_decimal(Decimal("100.5")) == Decimal("100.5")
 
 
-def test_safe_decimal_decimal_nan_reinput_returns_none():
+def test_safe_decimal_decimal_nan_reinput_returns_none() -> None:
     """Scenario 8 second half: ``safe_decimal(Decimal('NaN'))`` —
     e.g. parse() called twice on the same field — must return None.
     Otherwise the truthy-trap (``if x:`` evaluates True on NaN)
@@ -3375,7 +3484,7 @@ def test_safe_decimal_decimal_nan_reinput_returns_none():
     assert safe_decimal(Decimal("NaN")) is None
 
 
-def test_safe_decimal_decimal_infinity_reinput_returns_none():
+def test_safe_decimal_decimal_infinity_reinput_returns_none() -> None:
     """Sibling of the NaN case: ``Decimal('Infinity')`` re-input must
     also collapse to None so re-coerced wire payloads stay clean."""
 
@@ -3383,7 +3492,7 @@ def test_safe_decimal_decimal_infinity_reinput_returns_none():
     assert safe_decimal(Decimal("-Infinity")) is None
 
 
-def test_safe_decimal_negative_real_value_not_conflated_with_unset():
+def test_safe_decimal_negative_real_value_not_conflated_with_unset() -> None:
     """Scenario 7 lock: ``"-1"`` as wire string is a legitimate
     negative quantity / sentinel — it must coerce to ``Decimal('-1')``,
     not None. Only the IBKR UNSET sentinel strings (max int32 etc.)
@@ -3396,7 +3505,7 @@ def test_safe_decimal_negative_real_value_not_conflated_with_unset():
     assert safe_decimal("2147483647") is None
 
 
-def test_process_proto_buf_msg_id_mid_int_overflow_does_not_raise():
+def test_process_proto_buf_msg_id_mid_int_overflow_does_not_raise() -> None:
     """Adversarial: a wire msgId that is enormous (e.g. 2**31 - 1).
     ``_protoDispatch.get`` returns None, debug-log, drop. No crash.
     """
