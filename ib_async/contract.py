@@ -9,6 +9,7 @@ from decimal import Decimal
 from typing import NamedTuple, TypedDict, Unpack
 
 from ib_async import util
+from ib_async.enums.generated import Right
 from ib_async.ids import ConId
 
 
@@ -281,7 +282,7 @@ class Option(Contract):
         symbol: str = "",
         lastTradeDateOrContractMonth: str = "",
         strike: float = 0.0,
-        right: str = "",
+        right: Right | str = "",
         exchange: str = "",
         multiplier: str = "",
         currency: str = "",
@@ -299,7 +300,7 @@ class Option(Contract):
                 * YYYYMMDD format: To specify last trading day
             strike: The option's strike price.
             right: Put or call option.
-                Valid values are 'P', 'PUT', 'C' or 'CALL'.
+                A :class:`.Right`, or 'P', 'PUT', 'C' or 'CALL'.
             exchange: Destination exchange.
             multiplier: The contract multiplier.
             currency: Underlying currency.
@@ -510,7 +511,7 @@ class FuturesOption(Contract):
         symbol: str = "",
         lastTradeDateOrContractMonth: str = "",
         strike: float = 0.0,
-        right: str = "",
+        right: Right | str = "",
         exchange: str = "",
         multiplier: str = "",
         currency: str = "",
@@ -528,7 +529,7 @@ class FuturesOption(Contract):
                 * YYYYMMDD format: To specify last trading day
             strike: The option's strike price.
             right: Put or call option.
-                Valid values are 'P', 'PUT', 'C' or 'CALL'.
+                A :class:`.Right`, or 'P', 'PUT', 'C' or 'CALL'.
             exchange: Destination exchange.
             multiplier: The contract multiplier.
             currency: Underlying currency.

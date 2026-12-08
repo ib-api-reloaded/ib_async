@@ -16,6 +16,7 @@ from eventkit import Event, Op, event_class
 
 from ib_async.contract import Contract
 from ib_async.depth import DepthBook
+from ib_async.enums.generated import MarketDataType
 from ib_async.objects import (
     Dividends,
     DOMLevel,
@@ -49,23 +50,6 @@ class HaltedStatus(IntEnum):
     NOT_HALTED = 0
     GENERAL = 1
     VOLATILITY = 2
-
-
-class MarketDataType(IntEnum):
-    """The type of market data IBKR serves a request with, as it reports
-    it. :meth:`.IB.reqMarketDataType` sets the type asked for.
-
-    * ``LIVE``: streamed in real time; needs a market data subscription.
-    * ``FROZEN``: the last data recorded at the market's close.
-    * ``DELAYED``: free data, 15 to 20 minutes delayed.
-    * ``DELAYED_FROZEN``: delayed data as it stood at the close, for an
-      account without market data subscriptions.
-    """
-
-    LIVE = 1
-    FROZEN = 2
-    DELAYED = 3
-    DELAYED_FROZEN = 4
 
 
 def _new_news_deque() -> deque[NewsTick]:

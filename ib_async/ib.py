@@ -52,6 +52,16 @@ from ib_async.datarequests import (
     WhatToShow,
     checkDuration,
 )
+from ib_async.enums import (
+    Action,
+    ExerciseAction,
+    FaDataType,
+    MarketDataType,
+    OcaType,
+    SecType,
+    ServerLogLevel,
+    TickByTickType,
+)
 from ib_async.ids import ClientId, ConId, OrderId, ReqId
 from ib_async.objects import (
     AccountValue,
@@ -1265,7 +1275,7 @@ class IB(Generic[EmptyT]):
 
     def bracketOrder(
         self,
-        action: str,
+        action: Action | str,
         quantity: float,
         limitPrice: float,
         takeProfitPrice: float,
@@ -1288,7 +1298,7 @@ class IB(Generic[EmptyT]):
         https://interactivebrokers.github.io/tws-api/bracket_order.html
 
         Args:
-            action: 'BUY' or 'SELL'.
+            action: An :class:`.Action`, such as 'BUY' or 'SELL'.
             quantity: Size of order.
             limitPrice: Limit price of entry order.
             takeProfitPrice: Limit price of profit order.
@@ -1336,7 +1346,9 @@ class IB(Generic[EmptyT]):
         return BracketOrder(parent, takeProfit, stopLoss)
 
     @staticmethod
-    def oneCancelsAll(orders: list[Order], ocaGroup: str, ocaType: int) -> list[Order]:
+    def oneCancelsAll(
+        orders: list[Order], ocaGroup: str, ocaType: OcaType | int
+    ) -> list[Order]:
         """
         Place the trades in the same One Cancels All (OCA) group.
 
@@ -1344,6 +1356,8 @@ class IB(Generic[EmptyT]):
 
         Args:
             orders: The orders that are to be placed together.
+            ocaGroup: The group's name, the same for each order.
+            ocaType: An :class:`.OcaType`: what a fill does to the others.
         """
         for o in orders:
             o.ocaGroup = ocaGroup
@@ -2035,7 +2049,7 @@ class IB(Generic[EmptyT]):
             )
         )
 
-    def reqMarketDataType(self, marketDataType: int) -> None:
+    def reqMarketDataType(self, marketDataType: MarketDataType | int) -> None:
         """
         Set the market data type used for :meth:`.reqMktData`. The type
         IBKR then serves each stream with is ``Ticker.marketDataType``.
@@ -2235,7 +2249,7 @@ class IB(Generic[EmptyT]):
     def reqTickByTickData(
         self,
         contract: Contract,
-        tickType: str,
+        tickType: TickByTickType | str,
         numberOfTicks: int = 0,
         ignoreSize: bool = False,
     ) -> Ticker[EmptyT]:
@@ -2247,7 +2261,8 @@ class IB(Generic[EmptyT]):
 
         Args:
             contract: Contract of interest.
-            tickType: One of  'Last', 'AllLast', 'BidAsk' or 'MidPoint'.
+            tickType: A :class:`.TickByTickType`: 'Last', 'AllLast', 'BidAsk'
+                or 'MidPoint'.
             numberOfTicks: Number of ticks or 0 for unlimited.
             ignoreSize: Ignore bid/ask ticks that only update the size.
         """
@@ -2276,7 +2291,9 @@ class IB(Generic[EmptyT]):
             sub._send(self.client)
         return ticker
 
-    def cancelTickByTickData(self, contract: Contract, tickType: str) -> bool:
+    def cancelTickByTickData(
+        self, contract: Contract, tickType: TickByTickType | str
+    ) -> bool:
         """
         Unsubscribe from tick-by-tick data. If this was the last stream on
         the contract's Ticker, the Ticker ends (see :meth:`ticker`).
@@ -2553,7 +2570,7 @@ class IB(Generic[EmptyT]):
         self,
         underlyingSymbol: str,
         futFopExchange: str,
-        underlyingSecType: str,
+        underlyingSecType: SecType | str,
         underlyingConId: ConId,
     ) -> list[OptionChain]:
         """
@@ -2567,8 +2584,8 @@ class IB(Generic[EmptyT]):
             underlyingSymbol: Symbol of underlier contract.
             futFopExchange: Exchange (only for ``FuturesOption``, otherwise
                 leave blank).
-            underlyingSecType: The type of the underlying security, like
-                'STK' or 'FUT'.
+            underlyingSecType: The type of the underlying security, a
+                :class:`.SecType` such as 'STK' or 'FUT'.
             underlyingConId: conId of the underlying contract.
         """
         return self._run(
@@ -2620,7 +2637,7 @@ class IB(Generic[EmptyT]):
     def exerciseOptions(
         self,
         contract: Contract,
-        exerciseAction: int,
+        exerciseAction: ExerciseAction | int,
         exerciseQuantity: int,
         account: str,
         override: int,
@@ -2635,7 +2652,8 @@ class IB(Generic[EmptyT]):
 
         Args:
             contract: The option contract to be exercised.
-            exerciseAction:
+            exerciseAction: An :class:`.ExerciseAction`:
+
                 * 1 = exercise the option
                 * 2 = let the option lapse
             exerciseQuantity: Number of contracts to be exercised.
@@ -2758,14 +2776,14 @@ class IB(Generic[EmptyT]):
         """Cancel subscription to IB news bulletins."""
         self.wrapper.subscriptions.session.cancelNewsBulletins(self.client)
 
-    def requestFA(self, faDataType: int) -> str | None:
+    def requestFA(self, faDataType: FaDataType | int) -> str | None:
         """
         Request the FA configuration of one data type, as XML.
 
         This method is blocking.
 
         Args:
-            faDataType:
+            faDataType: An :class:`.FaDataType`:
 
                 * 1 = Groups: Offer traders a way to create a group of
                   accounts and apply a single allocation method to all
@@ -2779,7 +2797,7 @@ class IB(Generic[EmptyT]):
         """
         return self._run(self.requestFAAsync(faDataType))
 
-    def replaceFA(self, faDataType: int, xml: str) -> None:
+    def replaceFA(self, faDataType: FaDataType | int, xml: str) -> None:
         """
         Replaces Financial Advisor's settings.
 
@@ -3649,7 +3667,7 @@ class IB(Generic[EmptyT]):
         self,
         underlyingSymbol: str,
         futFopExchange: str,
-        underlyingSecType: str,
+        underlyingSecType: SecType | str,
         underlyingConId: ConId,
     ) -> Awaitable[list[OptionChain]]:
         """Async sibling of :meth:`reqSecDefOptParams`."""
@@ -3748,7 +3766,7 @@ class IB(Generic[EmptyT]):
             opened.future, timeout, "reqHistoricalNewsAsync", opened.reqId
         )
 
-    async def requestFAAsync(self, faDataType: int) -> str | None:
+    async def requestFAAsync(self, faDataType: FaDataType | int) -> str | None:
         """Async sibling of :meth:`requestFA`. Answers the XML, or None if
         TWS does not answer within 4 seconds."""
         future = self._startSingletonRequest(
@@ -3791,9 +3809,10 @@ class IB(Generic[EmptyT]):
 
     # --- Public API expansion ----
 
-    def setServerLogLevel(self, logLevel: int) -> None:
-        """Set the TWS / IB Gateway server-side log verbosity. 1=SYSTEM,
-        2=ERROR, 3=WARNING, 4=INFORMATION, 5=DETAIL. Fire-and-forget.
+    def setServerLogLevel(self, logLevel: ServerLogLevel | int) -> None:
+        """Set the TWS / IB Gateway server-side log verbosity, a
+        :class:`.ServerLogLevel`: 1=SYSTEM, 2=ERROR, 3=WARNING,
+        4=INFORMATION, 5=DETAIL. Fire-and-forget.
         """
         self.client.setServerLogLevel(logLevel)
 

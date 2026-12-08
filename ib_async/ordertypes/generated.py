@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 from typing import Literal
 
+from ..enums.generated import Action
 from ..ids import ConId
 from ..order import Order, OrderValue
 from .catalog import ALGO_SPECS, COMBO_ROUTING, SPECS
@@ -85,7 +86,7 @@ __all__ = [
 
 
 def MarketOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     *,
     algo: Algo | None = None,
@@ -122,7 +123,7 @@ def MarketOrder(
 
 
 def LimitOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     *,
@@ -161,7 +162,7 @@ def LimitOrder(
 
 
 def StopOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     stopPrice: Decimal | float | str,
     *,
@@ -202,7 +203,7 @@ def StopOrder(
 
 
 def StopLimitOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     stopPrice: Decimal | float | str,
@@ -245,7 +246,7 @@ def StopLimitOrder(
 
 
 def MarketOnCloseOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     *,
     algo: Algo | None = None,
@@ -279,7 +280,7 @@ def MarketOnCloseOrder(
 
 
 def LimitOnCloseOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     *,
@@ -320,7 +321,7 @@ def LimitOnCloseOrder(
 
 
 def MarketOnOpenOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     *,
     algo: Algo | None = None,
@@ -355,7 +356,7 @@ def MarketOnOpenOrder(
 
 
 def LimitOnOpenOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     *,
@@ -395,7 +396,7 @@ def LimitOnOpenOrder(
 
 
 def AtAuctionOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     *,
@@ -434,7 +435,7 @@ def AtAuctionOrder(
 
 
 def MarketIfTouchedOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     touchPrice: Decimal | float | str,
     *,
@@ -475,7 +476,7 @@ def MarketIfTouchedOrder(
 
 
 def LimitIfTouchedOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     touchPrice: Decimal | float | str,
@@ -515,7 +516,7 @@ def LimitIfTouchedOrder(
 
 
 def TrailingStopOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     *,
     trailingAmount: Decimal | float | str | None = None,
@@ -564,7 +565,7 @@ def TrailingStopOrder(
 
 
 def TrailingStopLimitOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     *,
     lmtPriceOffset: Decimal | float | str | None = None,
@@ -621,7 +622,7 @@ def TrailingStopLimitOrder(
 
 
 def MarketToLimitOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     *,
     algo: Algo | None = None,
@@ -655,7 +656,7 @@ def MarketToLimitOrder(
 
 
 def MarketWithProtectionOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     *,
     algo: Algo | None = None,
@@ -693,7 +694,7 @@ def MarketWithProtectionOrder(
 
 
 def StopWithProtectionOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     stopPrice: Decimal | float | str,
     *,
@@ -731,7 +732,7 @@ def StopWithProtectionOrder(
 
 
 def RelativeOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     offset: Decimal | float | str,
     priceCap: Decimal | float | str,
@@ -775,7 +776,7 @@ def RelativeOrder(
 
 
 def PassiveRelativeOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     offset: Decimal | float | str,
     *,
@@ -816,7 +817,7 @@ def PassiveRelativeOrder(
 
 
 def PeggedToMarketOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     offset: Decimal | float | str,
     *,
@@ -857,7 +858,7 @@ def PeggedToMarketOrder(
 
 
 def PeggedToMidpointOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     *,
@@ -897,7 +898,7 @@ def PeggedToMidpointOrder(
 
 
 def MidpriceOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     priceCap: Decimal | float | str,
     *,
@@ -938,7 +939,7 @@ def MidpriceOrder(
 
 
 def SnapToMidpointOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     *,
@@ -979,7 +980,7 @@ def SnapToMidpointOrder(
 
 
 def SnapToPrimaryOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     *,
@@ -1020,7 +1021,7 @@ def SnapToPrimaryOrder(
 
 
 def SnapToMarketOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     *,
@@ -1061,7 +1062,7 @@ def SnapToMarketOrder(
 
 
 def DiscretionaryOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     discretionaryAmt: RealNumber,
@@ -1102,7 +1103,7 @@ def DiscretionaryOrder(
 
 
 def SweepToFillOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     *,
@@ -1142,7 +1143,7 @@ def SweepToFillOrder(
 
 
 def BlockOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     *,
@@ -1180,7 +1181,7 @@ def BlockOrder(
 
 
 def BoxTopOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     *,
     algo: Algo | None = None,
@@ -1214,7 +1215,7 @@ def BoxTopOrder(
 
 
 def PeggedToStockOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     delta: Decimal | float | str,
     startingPrice: Decimal | float | str,
@@ -1273,7 +1274,7 @@ def PeggedToStockOrder(
 
 
 def PegBestOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     minTradeQty: WholeNumber,
@@ -1322,7 +1323,7 @@ def PegBestOrder(
 
 
 def PegBestUpToMidOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     minTradeQty: WholeNumber,
@@ -1378,7 +1379,7 @@ def PegBestUpToMidOrder(
 
 
 def IbkrAtsLimitOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     *,
@@ -1417,7 +1418,7 @@ def IbkrAtsLimitOrder(
 
 
 def PegMidOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     *,
@@ -1473,7 +1474,7 @@ def PegMidOrder(
 
 
 def ComboLegPricesOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     legPrices: Sequence[Decimal | float | str],
     *,
@@ -1514,7 +1515,7 @@ def ComboLegPricesOrder(
 
 
 def RelativeLimitComboOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     lmtPrice: Decimal | float | str,
     *,
@@ -1553,7 +1554,7 @@ def RelativeLimitComboOrder(
 
 
 def RelativeMarketComboOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     *,
     algo: Algo | None = None,
@@ -1588,7 +1589,7 @@ def RelativeMarketComboOrder(
 
 
 def VolatilityOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     volatility: Decimal | float | str,
     volatilityType: WholeNumber,
@@ -1631,7 +1632,7 @@ def VolatilityOrder(
 
 
 def PeggedToBenchmarkOrder(
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     startingPrice: Decimal | float | str,
     referenceContractId: ConId,

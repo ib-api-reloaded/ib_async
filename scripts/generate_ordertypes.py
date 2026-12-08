@@ -101,7 +101,7 @@ def parameters(params: tuple[Param, ...], extra: tuple[str, ...] = ()) -> list[s
 
 
 def signature(spec: OrderTypeSpec) -> str:
-    lines = ["    action: str,", f"    totalQuantity: {QUANTITY},"]
+    lines = ["    action: Action | str,", f"    totalQuantity: {QUANTITY},"]
     lines += parameters(
         spec.params,
         (
@@ -314,6 +314,7 @@ from decimal import Decimal
 from typing import Literal
 
 '''
+        + "from ..enums.generated import Action\n"
         + idImport()
         + """from ..order import Order, OrderValue
 from .catalog import ALGO_SPECS, COMBO_ROUTING, SPECS

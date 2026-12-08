@@ -47,6 +47,11 @@ Data request values
 
 .. automodule:: ib_async.datarequests.generated
 
+Value sets
+----------
+
+.. automodule:: ib_async.enums
+
 Ids
 ---
 

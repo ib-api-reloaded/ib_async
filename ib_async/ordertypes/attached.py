@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
+from ..enums.generated import Action
 from ..order import Order, OrderValue
 from .generated import MarketOrder
 from .spec import (
@@ -137,7 +138,7 @@ _FX_HEDGE_FIELDS = frozenset({"parentId", "hedgeType"})
 
 def FxHedgeOrder(
     parent: Order,
-    action: str,
+    action: Action | str,
     *,
     algo: Algo | None = None,
     routing: Routing | None = None,

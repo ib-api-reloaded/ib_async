@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from eventkit import Event
 
-from . import datarequests, ordertypes, util
+from . import datarequests, enums, ordertypes, util
 from .client import Client
 from .contract import (
     CFD,
@@ -34,6 +34,7 @@ from .contract import (
 from .datarequests import checkDuration
 from .datarequests.generated import *  # noqa: F403  (data request value types)
 from .depth import DepthBook, DepthOperation
+from .enums.generated import *  # noqa: F403  (value-set enums)
 from .flexreport import FlexError, FlexReport
 from .ib import IB, StartupFetch, StartupFetchALL, StartupFetchNONE
 from .ibcontroller import IBC, Watchdog
@@ -135,7 +136,7 @@ from .streams import (
     TickByTickStream,
     TickerStream,
 )
-from .ticker import HaltedStatus, MarketDataType, Ticker
+from .ticker import HaltedStatus, Ticker
 from .version import __version__, __version_info__
 from .wrapper import RequestError, Wrapper
 
@@ -143,6 +144,7 @@ __all__ = [
     # The constructors; the catalog and its tools stay in ib_async.ordertypes.
     *ordertypes.generated.__all__,
     *datarequests.generated.__all__,
+    *enums.generated.__all__,
     "checkDuration",
     *ordertypes.attached.__all__,
     "OrderTypeError",
@@ -262,7 +264,6 @@ __all__ = [
     "DepthOperation",
     "Ticker",
     "HaltedStatus",
-    "MarketDataType",
     "ClientId",
     "ConId",
     "ExecId",

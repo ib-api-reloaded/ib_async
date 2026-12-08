@@ -39,6 +39,16 @@ Version 3.2.0 (Unreleased)
   signatures and fields use them (``IB.streams() -> dict[ReqId,
   Stream]``, ``Order.orderId: OrderId``). Each is the plain ``int`` or
   ``str`` it names, so nothing changes at run time.
+* ``ib_async.enums``: ``Action``, ``TimeInForce``, ``SecType``,
+  ``Right``, ``TickByTickType``, ``MarketDataType``, ``FaDataType``,
+  ``ServerLogLevel``, ``ExerciseAction`` and ``OcaType`` name the values
+  IBKR documents for these parameters and fields. A member is its plain
+  value (``Action.BUY == "BUY"``, ``MarketDataType.DELAYED == 3``) and is
+  sent as it. The parameters that take a set are annotated with its enum
+  or the plain type (``action: Action | str``), so plain values work as
+  before and a type checker catches a misspelled member. The enums are
+  also exported from ``ib_async``; ``MarketDataType`` is the same class as
+  before.
 * Every function, method and parameter of ib_async is annotated, without
   ``Any``, so a type checker sees what each takes and returns. Code that
   passes a value outside a parameter's type, such as a ``Decimal``

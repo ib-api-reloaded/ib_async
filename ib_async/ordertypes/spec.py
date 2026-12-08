@@ -33,6 +33,7 @@ from types import MappingProxyType
 from typing import ClassVar, Protocol, TypeAlias
 
 from ..contract import TagValue
+from ..enums.generated import Action
 from ..order import (
     ORDER_FIELD_TYPES,
     Order,
@@ -99,8 +100,8 @@ def _checkFields(owner: str, fields: Iterable[str]) -> None:
 
 
 # The actions IBKR takes: buy, sell, sell short, and sell long (for
-# institutional accounts).
-ACTIONS = ("BUY", "SELL", "SSHORT", "SLONG")
+# institutional accounts), as plain strings.
+ACTIONS = tuple([action.value for action in Action])
 
 # How TWS reports back an order an IB algo works, whatever its type; IBKR
 # refuses it on a modification.
@@ -650,7 +651,7 @@ def setFields(order: Order, fields: Mapping[str, OrderValue]) -> Order:
 
 def build(
     spec: OrderTypeSpec,
-    action: str,
+    action: Action | str,
     totalQuantity: Decimal | float | str,
     values: Mapping[str, OrderValue],
     extra: Mapping[str, OrderValue],
