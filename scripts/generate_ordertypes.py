@@ -21,13 +21,15 @@ Usage::
 from __future__ import annotations
 
 import dataclasses
+import re
 import sys
 import textwrap
 from collections.abc import Callable
 
 import generating
 
-from ib_async.order import Order
+from ib_async import ids
+from ib_async.order import Order, OrderValue
 from ib_async.ordertypes.catalog import (
     ALGOS,
     CATALOG,
@@ -99,7 +101,7 @@ def signature(spec: OrderTypeSpec) -> str:
             "adjust: Adjustment | None = None",
         ),
     )
-    lines.append("    **kwargs: Any,")
+    lines.append("    **kwargs: OrderValue,")
     return "\n".join(lines)
 
 
@@ -200,10 +202,11 @@ def {spec.className}(
 {signature(spec)}
 ) -> Order:
     {docstring(spec)}
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["{spec.className}"], action, totalQuantity, {{{values}}}, kwargs, algo, routing, adjust
-        )
+        ),
     )
 '''
 
@@ -215,7 +218,7 @@ def algoName(spec: AlgoSpec) -> str:
     return f"{spec.title} (``{spec.strategy}``)"
 
 
-def condition(field: str, allowed: tuple[object, ...], mark: Mark) -> str:
+def condition(field: str, allowed: tuple[OrderValue, ...], mark: Mark) -> str:
     if len(allowed) == 1:
         return mark(f"{field}={allowed[0]!r}")
     return f"{mark(field)} one of " + ", ".join([mark(repr(v)) for v in allowed])
@@ -268,6 +271,19 @@ def ComboRouting(
 """
 
 
+def idImport() -> str:
+    """The import of the id aliases (``ib_async.ids``) that the generated
+    parameters' types name, such as ConId for a referenceContractId."""
+    params = [
+        *[p for s in CATALOG for p in s.params],
+        *[p for a in ALGOS for p in a.params],
+        *COMBO_ROUTING,
+    ]
+    named = {word for p in params for word in re.findall(r"\w+", paramType(p))}
+    used = [name for name in ids.__all__ if name in named]
+    return f"from ..ids import {', '.join(used)}\n" if used else ""
+
+
 def module() -> str:
     names = sorted(
         [s.className for s in CATALOG] + [a.className for a in ALGOS] + ["ComboRouting"]
@@ -286,14 +302,24 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Literal
 
-from ..order import Order
+'''
+        + idImport()
+        + """from ..order import Order, OrderValue
 from .catalog import ALGO_SPECS, COMBO_ROUTING, SPECS
-from .spec import Adjustment, Algo, Routing, build, buildAlgo, buildRouting
+from .spec import (
+    Adjustment,
+    Algo,
+    Routing,
+    build,
+    buildAlgo,
+    buildRouting,
+    setFields,
+)
 
 __all__ = [
-'''
+"""
         + "".join([f'    "{name}",\n' for name in names])
         + "]\n"
     )

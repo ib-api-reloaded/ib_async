@@ -29,6 +29,7 @@ Wire-shape notes:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -284,8 +285,8 @@ def createCancelPnLSingleProto(reqId: int) -> CancelPnLSingle_pb2.CancelPnLSingl
 
 def createScannerSubscriptionProto(
     sub: ScannerSubscription,
-    scannerSubscriptionOptions: list[TagValue] | None = None,
-    scannerSubscriptionFilterOptions: list[TagValue] | None = None,
+    scannerSubscriptionOptions: Sequence[TagValue] | None = None,
+    scannerSubscriptionFilterOptions: Sequence[TagValue] | None = None,
 ) -> ScannerSubscription_pb2.ScannerSubscription:
     """Translate the ~21-field domain ``ScannerSubscription`` to its proto.
 
@@ -366,8 +367,8 @@ def createScannerSubscriptionProto(
 def createScannerSubscriptionRequestProto(
     reqId: int,
     sub: ScannerSubscription,
-    scannerSubscriptionOptions: list[TagValue] | None = None,
-    scannerSubscriptionFilterOptions: list[TagValue] | None = None,
+    scannerSubscriptionOptions: Sequence[TagValue] | None = None,
+    scannerSubscriptionFilterOptions: Sequence[TagValue] | None = None,
 ) -> ScannerSubscriptionRequest_pb2.ScannerSubscriptionRequest:
     """Build the full ``ScannerSubscriptionRequest`` envelope.
 

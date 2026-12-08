@@ -41,20 +41,81 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import enum
 import logging
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any, Final, TypeAlias
 
 from ib_async.runtime import RequestState, Tally
 from ib_async.util import getLoop
 
+if TYPE_CHECKING:
+    from datetime import date, datetime
+
+    from ib_async._pb.ConfigResponse_pb2 import ConfigResponse
+    from ib_async._pb.UpdateConfigResponse_pb2 import UpdateConfigResponse
+    from ib_async.contract import Contract, ContractDescription, ContractDetails
+    from ib_async.ids import OrderId, ReqId
+    from ib_async.objects import (
+        BarData,
+        BarDataList,
+        DepthMktDataDescription,
+        FamilyCode,
+        Fill,
+        HistogramData,
+        HistoricalNews,
+        HistoricalSchedule,
+        HistoricalTick,
+        HistoricalTickBidAsk,
+        HistoricalTickLast,
+        NewsArticle,
+        NewsProvider,
+        OptionChain,
+        OptionComputation,
+        Position,
+        PriceIncrement,
+        ScanDataList,
+        SmartComponent,
+        SoftDollarTier,
+    )
+    from ib_async.order import OrderState, Trade
+
 _logger = logging.getLogger("ib_async.requests")
 
-# Sentinel that lets `set_result` distinguish "use the accumulator"
-# from "explicit None result". Module-private; never returned to callers.
-_USE_CONTAINER: Any = object()
+#: A row the wrapper appends to a request's container.
+RequestRow: TypeAlias = (
+    "Position | Trade | Fill | ContractDetails | BarData | OptionChain"
+    " | HistoricalNews | HistoricalTick | HistoricalTickBidAsk | HistoricalTickLast"
+)
+#: What a request collects its rows in. A request without rows keeps the
+#: container to answer with when IBKR refuses it.
+RequestContainer: TypeAlias = "list[RequestRow] | BarDataList | ScanDataList | str"
+#: What a request answers: its container, the value its end message
+#: carries, or what its ``refusal`` makes of a refusal.
+RequestAnswer: TypeAlias = (
+    "RequestContainer | None | OrderState | datetime | date | int"
+    " | OptionComputation | NewsArticle | HistoricalSchedule"
+    " | ConfigResponse | UpdateConfigResponse"
+    " | list[ContractDescription] | list[PriceIncrement] | list[SmartComponent]"
+    " | list[DepthMktDataDescription] | list[HistogramData] | list[NewsProvider]"
+    " | list[SoftDollarTier] | list[FamilyCode]"
+)
+#: Builds a refused request's answer from IBKR's error code and message.
+Refusal: TypeAlias = "Callable[[int, str], RequestAnswer]"
+#: A shared request's arguments that its answer does not show.
+RequestArgs: TypeAlias = tuple[str | int, ...]
+
+
+class _UseContainer(enum.Enum):
+    """Sentinel that lets ``set_result`` tell "use the accumulator" from an
+    explicit None result. Module-private; never returned to callers."""
+
+    CONTAINER = enum.auto()
+
+
+_USE_CONTAINER: Final = _UseContainer.CONTAINER
 
 
 # --------------------------------------------------------------------------
@@ -82,7 +143,7 @@ class ReqIdKey(RequestKey):
     ``reqHistoricalData``, ``reqExecutions``).
     """
 
-    reqId: int
+    reqId: ReqId
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,7 +169,7 @@ class CompositeKey(RequestKey):
     """
 
     name: str
-    args: tuple = ()
+    args: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,7 +181,7 @@ class WhatIfKey(RequestKey):
     future.
     """
 
-    orderId: int
+    orderId: OrderId
 
 
 # --------------------------------------------------------------------------
@@ -139,19 +200,23 @@ class Request:
     """
 
     key: RequestKey
+    # Unparameterized: the answer type depends on the key, and the key's
+    # type does not say it. Each IB method that awaits it names the answer.
     future: asyncio.Future
+    # A RequestContainer, typed Any: its row type depends on the key, and
+    # the key's type does not say it.
     container: Any = None
-    contract: Any = None
+    contract: Contract | None = None
     # Builds the result from the error code and message when IBKR refuses
     # the request, unless refusals raise (IB.RaiseRequestErrors). If None,
     # the result is the container.
-    refusal: Callable[[int, str], Any] | None = None
+    refusal: Refusal | None = None
     # Arguments of a shared request that are not visible in its answer.
     # A caller with different arguments cannot share the request.
-    args: tuple = ()
+    args: RequestArgs = ()
     # One future per caller still waiting on a shared request
     # (see RequestRegistry.share).
-    followers: list[asyncio.Future] = field(default_factory=list)
+    followers: list[asyncio.Future[RequestAnswer]] = field(default_factory=list)
     settled: bool = False
     # Set by cancel(): IBKR was already told to cancel, or was never asked.
     withdrawn: bool = False
@@ -161,7 +226,7 @@ class Request:
         return not self.settled and not self.future.done()
 
     @property
-    def reqId(self) -> int:
+    def reqId(self) -> ReqId:
         """The current reqId of a request on a :class:`ReqIdKey`.
 
         A bust event (10225) resends the request under a new reqId and
@@ -171,7 +236,9 @@ class Request:
             raise TypeError(f"{self.key!r} is no reqId's")
         return self.key.reqId
 
-    def settle(self, result: Any = None, exc: BaseException | None = None) -> None:
+    def settle(
+        self, result: RequestAnswer = None, exc: BaseException | None = None
+    ) -> None:
         """Settle the future and all follower futures with ``result``, or
         with ``exc`` if given."""
         self.settled = True
@@ -208,7 +275,7 @@ class _Owed:
 class Shared:
     """A caller's share of a request (see :meth:`RequestRegistry.share`)."""
 
-    future: asyncio.Future  # this caller's future
+    future: asyncio.Future[RequestAnswer]  # this caller's future
     isNew: bool  # True if the request is new and this caller must send it
 
 
@@ -283,7 +350,7 @@ class RequestRegistry:
             return 0
         return owed.count
 
-    def find_by_reqid(self, reqId: int) -> Request | None:
+    def find_by_reqid(self, reqId: ReqId) -> Request | None:
         """Return the :class:`Request` whose key is ``ReqIdKey(reqId)`` or
         ``WhatIfKey(reqId)``, or ``None``.
 
@@ -314,10 +381,10 @@ class RequestRegistry:
         self,
         key: RequestKey,
         *,
-        container: Any = None,
-        contract: Any = None,
-        refusal: Callable[[int, str], Any] | None = None,
-        args: tuple = (),
+        container: RequestContainer | None = None,
+        contract: Contract | None = None,
+        refusal: Refusal | None = None,
+        args: RequestArgs = (),
     ) -> Request:
         """Open a request for ``key``, awaited on ``request.future``.
 
@@ -359,10 +426,10 @@ class RequestRegistry:
         self,
         key: RequestKey,
         *,
-        container: Any = None,
-        contract: Any = None,
-        refusal: Callable[[int, str], Any] | None = None,
-        args: tuple = (),
+        container: RequestContainer | None = None,
+        contract: Contract | None = None,
+        refusal: Refusal | None = None,
+        args: RequestArgs = (),
     ) -> Iterator[Request]:
         """Open a request for ``key`` (see :meth:`open`) for the block that
         sends it.
@@ -383,7 +450,7 @@ class RequestRegistry:
             self.cancel(key, "not sent", sent=False)
             raise
 
-    def share(self, key: RequestKey, *, args: tuple = ()) -> Shared:
+    def share(self, key: RequestKey, *, args: RequestArgs = ()) -> Shared:
         """Join the request for ``key`` that concurrent callers share.
 
         Returns this caller's own future and whether the request is new
@@ -409,9 +476,9 @@ class RequestRegistry:
         else:
             self.tally.requestsJoined += 1
         shared = req
-        mine: asyncio.Future = shared.future.get_loop().create_future()
+        mine: asyncio.Future[RequestAnswer] = shared.future.get_loop().create_future()
 
-        def leave(_: asyncio.Future) -> None:
+        def leave(_: asyncio.Future[RequestAnswer]) -> None:
             if not mine.cancelled():
                 return
             shared.followers.remove(mine)
@@ -473,7 +540,7 @@ class RequestRegistry:
         self._owed.pop(key, None)
         self.cancel(key, "cancelled")
 
-    def owedReqIdKey(self, reqId: int) -> RequestKey | None:
+    def owedReqIdKey(self, reqId: ReqId) -> RequestKey | None:
         """Return ``ReqIdKey(reqId)`` or ``WhatIfKey(reqId)`` if it belongs
         to an abandoned request whose answer is still expected, else None."""
         for key in (ReqIdKey(reqId), WhatIfKey(reqId)):
@@ -481,7 +548,7 @@ class RequestRegistry:
                 return key
         return None
 
-    def append(self, key: RequestKey, item: Any) -> None:
+    def append(self, key: RequestKey, item: RequestRow) -> None:
         """Append ``item`` to the request's container. No-op if the
         request is missing or finished, or the row belongs to an
         abandoned request."""
@@ -491,7 +558,7 @@ class RequestRegistry:
             return
         req.container.append(item)
 
-    def extend(self, key: RequestKey, items: Any) -> None:
+    def extend(self, key: RequestKey, items: Sequence[RequestRow]) -> None:
         """Extend the request's container with ``items``.
 
         Same as :meth:`append`, for callbacks that deliver several items
@@ -503,14 +570,18 @@ class RequestRegistry:
             return
         req.container.extend(items)
 
-    def set_result(self, key: RequestKey, value: Any = _USE_CONTAINER) -> None:
+    def set_result(
+        self, key: RequestKey, value: RequestAnswer | _UseContainer = _USE_CONTAINER
+    ) -> None:
         """Finish the request for ``key`` with ``value``, or with its
         container if no value is given. Idempotent. An end message for an
         abandoned request settles nothing."""
 
         self._finish(key, value, refused=False)
 
-    def _finish(self, key: RequestKey, value: Any, *, refused: bool) -> None:
+    def _finish(
+        self, key: RequestKey, value: RequestAnswer | _UseContainer, *, refused: bool
+    ) -> None:
         """Settle the request for ``key`` with ``value`` (or its container),
         and count it as answered or refused."""
         req = self._ended(key)

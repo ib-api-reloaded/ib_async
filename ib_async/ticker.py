@@ -263,7 +263,7 @@ class Ticker(Generic[EmptyT]):
         default_factory=_new_update_event, repr=False
     )
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         # when copying a dataclass, the __post_init__ runs again, so we
         # want to make sure if this was _already_ created, we don't overwrite
         # everything with _another_ post_init clear.
@@ -352,7 +352,7 @@ class Ticker(Generic[EmptyT]):
                 self.comboImpliedAsk = unset
             self.created = True
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         return self is other
 
     @property
@@ -385,10 +385,10 @@ class Ticker(Generic[EmptyT]):
         """Snapshot of the ask side of ``dom`` keyed by row."""
         return self.dom.asksByRow()
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         return id(self)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         attrs = dataclassDisplayFields(self)
         if not self.dom:
             attrs.pop("dom", None)
@@ -504,7 +504,7 @@ class Tickfilter(Op):
 
     _tickTypes: set[int]
 
-    def __init__(self, tickTypes, source=None):
+    def __init__(self, tickTypes: Iterable[int], source: Event | None = None) -> None:
         Op.__init__(self, source)
         self._tickTypes = set(tickTypes)
 
@@ -593,14 +593,14 @@ class BarList(list[RealTimeBar]):
     and with False when the bar in progress changes otherwise: a tick, or
     a time bar starting flat at the last close."""
 
-    def __init__(self, *args):
+    def __init__(self, *args: Iterable[RealTimeBar]) -> None:
         super().__init__(*args)
         self.updateEvent = Event("updateEvent")
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         return self is other
 
-    def __ne__(self, other) -> bool:
+    def __ne__(self, other: object) -> bool:
         return self is not other
 
     # Identity-hashable to match the identity equality above (list itself
@@ -706,7 +706,7 @@ class _Bars(Op):
     # until its first tick.
     _lastClose: Decimal | None
 
-    def __init__(self, source=None, maxBars: int | None = None):
+    def __init__(self, source: Event | None = None, maxBars: int | None = None) -> None:
         Op.__init__(self)
         self.bars = BarList()
         self.maxBars = maxBars
@@ -733,7 +733,9 @@ class _Bars(Op):
             )
         self._maxBars = count
 
-    def on_source(self, time: datetime, price: float | None, size: float | None):
+    def on_source(
+        self, time: datetime, price: float | None, size: float | None
+    ) -> None:
         # A tick without a finite price (a midpoint without a bid and ask)
         # is in no bar; one without a finite size adds no volume.
         if price is None or not math.isfinite(price):
@@ -802,7 +804,9 @@ class TimeBars(_Bars):
 
     _timer: Event | None
 
-    def __init__(self, timer: Event, source=None, maxBars: int | None = None):
+    def __init__(
+        self, timer: Event, source: Event | None = None, maxBars: int | None = None
+    ) -> None:
         _Bars.__init__(self, None, maxBars)
         self._timer = None
         if timer.done():
@@ -836,10 +840,10 @@ class TimeBars(_Bars):
             self._publish(builder.bar())
             self.bars.updateEvent.emit(self.bars, False)
 
-    def _on_timer_done(self, _timer):
+    def _on_timer_done(self, _timer: Event) -> None:
         self._end()
 
-    def on_source_done(self, _source):
+    def on_source_done(self, _source: Event) -> None:
         self._end()
 
     def _end(self) -> None:
@@ -858,7 +862,9 @@ class TickBars(_Bars):
 
     _count: int
 
-    def __init__(self, count: int, source=None, maxBars: int | None = None):
+    def __init__(
+        self, count: int, source: Event | None = None, maxBars: int | None = None
+    ) -> None:
         ticks = _wholeCount(count)
         if ticks is None:
             raise ValueError(
@@ -878,8 +884,11 @@ class VolumeBars(_Bars):
     _volume: Decimal
 
     def __init__(
-        self, volume: Decimal | float, source=None, maxBars: int | None = None
-    ):
+        self,
+        volume: Decimal | float,
+        source: Event | None = None,
+        maxBars: int | None = None,
+    ) -> None:
         positive = _positiveVolume(volume)
         if positive is None:
             raise ValueError(f"a volume bar has a positive volume, not {volume!r}")

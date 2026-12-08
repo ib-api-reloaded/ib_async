@@ -40,6 +40,7 @@ Wire-shape notes:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .._pb import (
@@ -567,7 +568,7 @@ def createCalculateImpliedVolatilityRequestProto(
     contract: Contract,
     optionPrice: float,
     underPrice: float,
-    impliedVolatilityOptions: list[TagValue] | None = None,
+    impliedVolatilityOptions: Sequence[TagValue] | None = None,
 ) -> CalculateImpliedVolatilityRequest_pb2.CalculateImpliedVolatilityRequest:
     """Build a ``CalculateImpliedVolatilityRequest`` from caller args.
 
@@ -591,7 +592,7 @@ def createCalculateOptionPriceRequestProto(
     contract: Contract,
     volatility: float,
     underPrice: float,
-    optionPriceOptions: list[TagValue] | None = None,
+    optionPriceOptions: Sequence[TagValue] | None = None,
 ) -> CalculateOptionPriceRequest_pb2.CalculateOptionPriceRequest:
     """Build a ``CalculateOptionPriceRequest`` from caller args.
 

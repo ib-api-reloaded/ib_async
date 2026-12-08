@@ -60,6 +60,11 @@ extlinks = {
 autoclass_content = "both"
 autodoc_member_order = "bysource"
 autodoc_default_options = {"members": True, "undoc-members": True}
+# Show the id aliases (ib_async.ids) by name in signatures, not as int.
+autodoc_type_aliases = {
+    name: f"ib_async.ids.{name}"
+    for name in ("ReqId", "OrderId", "PermId", "ConId", "ClientId", "ExecId")
+}
 
 
 def onDocstring(app, what, name, obj, options, lines):

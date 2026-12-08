@@ -29,13 +29,16 @@ from dataclasses import Field, dataclass, fields, is_dataclass
 from decimal import Decimal
 from enum import Enum
 from importlib import import_module
-from types import ModuleType
+from types import ModuleType, TracebackType
 from typing import (
     TYPE_CHECKING,
     ClassVar,
     Final,
     Protocol,
     TypeAlias,
+    TypeVar,
+    TypeVarTuple,
+    overload,
     runtime_checkable,
 )
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -594,7 +597,7 @@ def _dataclassDeltaParts(before: Dataclass, after: Dataclass, prefix: str) -> li
     return parts
 
 
-def isnamedtupleinstance(x):
+def isnamedtupleinstance(x: FieldValue | AbstractSet[FieldValue]) -> bool:
     """From https://stackoverflow.com/a/2166841/6067848"""
     t = type(x)
     b = t.__bases__
@@ -755,7 +758,7 @@ def barplot(
     return fig
 
 
-def allowCtrlC():
+def allowCtrlC() -> None:
     """Allow Control-C to end program."""
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 
@@ -770,7 +773,7 @@ _LOGGER_NAME = "ib_async"
 _LOG_FORMAT = "%(asctime)s %(name)s %(levelname)s %(message)s"
 
 
-def _existingHandler(match) -> bool:
+def _existingHandler(match: Callable[[logging.Handler], bool]) -> bool:
     """True if a handler satisfying ``match`` is already attached to the
     ib_async logger or to the root logger.
 
@@ -784,7 +787,7 @@ def _existingHandler(match) -> bool:
     return any(match(h) for h in (*ibLogger.handlers, *rootLogger.handlers))
 
 
-def _attachHandler(handler, level, fmt) -> None:
+def _attachHandler(handler: logging.Handler, level: int | str, fmt: str | None) -> None:
     """Attach ``handler`` to the ib_async logger at ``level``.
 
     Handlers land on the ``ib_async`` logger rather than the root logger so
@@ -798,7 +801,11 @@ def _attachHandler(handler, level, fmt) -> None:
     logger.addHandler(handler)
 
 
-def logToFile(path, level=logging.INFO, fmt=None):
+def logToFile(
+    path: str | os.PathLike[str],
+    level: int | str = logging.INFO,
+    fmt: str | None = None,
+) -> None:
     """Log ib_async records to ``path``.
 
     The file handler is attached to the ``ib_async`` logger, not the root
@@ -823,7 +830,7 @@ def logToFile(path, level=logging.INFO, fmt=None):
     _attachHandler(logging.FileHandler(path), level, fmt)
 
 
-def logToConsole(level=logging.INFO, fmt=None):
+def logToConsole(level: int | str = logging.INFO, fmt: str | None = None) -> None:
     """Log ib_async records to the console (stderr).
 
     The stream handler is attached to the ``ib_async`` logger, not the root
@@ -884,17 +891,40 @@ def formatSI(n: float) -> str:
 class timeit:
     """Context manager for timing."""
 
-    def __init__(self, title="Run"):
+    def __init__(self, title: str = "Run") -> None:
         self.title = title
 
-    def __enter__(self):
+    def __enter__(self) -> None:
         self.t0 = time.time()
 
-    def __exit__(self, *_args):
+    def __exit__(
+        self, *_args: type[BaseException] | BaseException | TracebackType | None
+    ) -> None:
         print(self.title + " took " + formatSI(time.time() - self.t0) + "s")
 
 
-def run(*awaitables: Awaitable, timeout: float | None = None):
+# The result of an awaitable that run() waits for.
+_T = TypeVar("_T")
+# The arguments a scheduled callback is called with, and its result.
+_Ts = TypeVarTuple("_Ts")
+_R = TypeVar("_R")
+
+
+@overload
+def run(*, timeout: float | None = None) -> None: ...
+@overload
+def run(awaitable: Awaitable[_T], /, *, timeout: float | None = None) -> _T: ...
+@overload
+def run(
+    first: Awaitable[_T],
+    second: Awaitable[_T],
+    /,
+    *awaitables: Awaitable[_T],
+    timeout: float | None = None,
+) -> list[_T]: ...
+def run(
+    *awaitables: Awaitable[_T], timeout: float | None = None
+) -> _T | list[_T] | None:
     """
     By default run the event loop forever.
 
@@ -908,10 +938,10 @@ def run(*awaitables: Awaitable, timeout: float | None = None):
     loop = getLoop()
     if not awaitables:
         if loop.is_running():
-            return
+            return None
 
         loop.run_forever()
-        result = None
+        result: _T | list[_T] | None = None
         all_tasks = asyncio.all_tasks(loop)
 
         if all_tasks:
@@ -921,7 +951,9 @@ def run(*awaitables: Awaitable, timeout: float | None = None):
             with contextlib.suppress(asyncio.CancelledError):
                 loop.run_until_complete(f)
     else:
-        future = awaitables[0] if len(awaitables) == 1 else asyncio.gather(*awaitables)
+        future: Awaitable[_T | list[_T]] = (
+            awaitables[0] if len(awaitables) == 1 else asyncio.gather(*awaitables)
+        )
 
         if timeout:
             future = asyncio.wait_for(future, timeout)
@@ -932,7 +964,7 @@ def run(*awaitables: Awaitable, timeout: float | None = None):
         # event's last value may be from an earlier, unrelated run.
         raised: list[BaseException] = []
 
-        def onError(error):
+        def onError(error: BaseException) -> None:
             raised.append(error)
             task.cancel()
 
@@ -958,7 +990,9 @@ def _fillDate(time: Time_t) -> dt.datetime:
     return t
 
 
-def schedule(time: Time_t, callback: Callable, *args):
+def schedule(
+    time: Time_t, callback: Callable[[*_Ts], _R], *args: *_Ts
+) -> asyncio.TimerHandle:
     """
     Schedule the callback to be run at the given time with
     the given arguments.
@@ -1059,7 +1093,7 @@ async def waitUntilAsync(t: Time_t) -> bool:
     return True
 
 
-def patchAsyncio():
+def patchAsyncio() -> None:
     """Patch asyncio to allow nested event loops."""
     nest_asyncio.apply()
 
@@ -1086,7 +1120,7 @@ def getLoop() -> asyncio.AbstractEventLoop:
     return _threadEventLoop()
 
 
-def startLoop():
+def startLoop() -> None:
     """Use nested asyncio event loop for Jupyter notebooks."""
     patchAsyncio()
 
@@ -1112,7 +1146,7 @@ class _QtEventLoop(Protocol):
     def exec_(self) -> int: ...
 
 
-def useQt(qtLib: str = "PyQt5", period: float = 0.01):
+def useQt(qtLib: str = "PyQt5", period: float = 0.01) -> None:
     """
     Run combined Qt5/asyncio event loop.
 
@@ -1126,7 +1160,7 @@ def useQt(qtLib: str = "PyQt5", period: float = 0.01):
         period: Period in seconds to poll Qt.
     """
 
-    def qt_step():
+    def qt_step() -> None:
         loop.call_later(period, qt_step)
         if not stack:
             qloop = qc.QEventLoop()

@@ -11,11 +11,9 @@ the change.
 from __future__ import annotations
 
 import copy
-import dataclasses
-from typing import Any
 
-from ..order import Order
-from .spec import OrderTypeError, baseOrderType, checkedFields, unset
+from ..order import Order, OrderValue
+from .spec import OrderTypeError, baseOrderType, checkedFields, setFields, unset
 
 # Fields TWS fills in on a live order and refuses back on a modification;
 # reset unless a change sets them. A read-back order shows them filled in,
@@ -34,7 +32,7 @@ SERVER_FILLED = (
 
 
 def modifiedOrder(
-    order: Order, *, preserveParentId: bool = False, **changes: Any
+    order: Order, *, preserveParentId: bool = False, **changes: OrderValue
 ) -> Order:
     """A copy of ``order`` (as TWS reports it, from ``trade.order`` or
     ``ib.openOrders()``) with ``changes``, ready for ``ib.placeOrder`` to
@@ -67,11 +65,11 @@ def modifiedOrder(
             f"modifiedOrder sets {', '.join(overridden)} itself; "
             "preserveParentId keeps the parentId"
         )
-    updated = dataclasses.replace(
+    updated = setFields(
         # A deep copy: the live order's lists (algoParams, conditions, ...)
         # must not change with the copy's.
         copy.deepcopy(order),
-        **{"orderType": baseOrderType(order), **changes},
+        {"orderType": baseOrderType(order), **changes},
     )
     if "VOL" not in updated.orderType:
         if changes.get("volatility") is not None:
@@ -81,7 +79,9 @@ def modifiedOrder(
             )
         updated.volatility = None
     if updated.parentId and not preserveParentId:
-        updated.parentId = unset("parentId")
+        # unset() returns any field's value type, so it is set by name, as
+        # the server-filled fields are below.
+        setattr(updated, "parentId", unset("parentId"))
     updated.transmit = True
     for name in SERVER_FILLED:
         if name not in changes:

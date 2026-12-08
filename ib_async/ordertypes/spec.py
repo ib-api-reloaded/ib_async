@@ -30,31 +30,41 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from types import MappingProxyType
-from typing import Any, ClassVar, Protocol
+from typing import ClassVar, Protocol
 
 from ..contract import TagValue
 from ..order import (
     ORDER_FIELD_TYPES,
     Order,
     OrderComboLeg,
+    OrderItem,
+    OrderValue,
     finiteDecimal,
     orderDecimal,
     takesInfinity,
 )
 from ..util import checkUnique
 
+
+def _fieldDefault(f: dataclasses.Field[OrderValue]) -> OrderValue:
+    """The default of Order field ``f``, made by its factory if it has
+    one. Every Order field has a default, as ``Order()`` needs."""
+    if callable(f.default_factory):
+        return f.default_factory()
+    if f.default is dataclasses.MISSING:
+        raise TypeError(f"Order field {f.name} has no default")
+    return f.default
+
+
 # Every Order field's default, read-only: a field holding its default is
 # unset. A default made by a factory (a list, a SoftDollarTier) is one
 # instance here, only compared against; unset() makes a fresh one.
-ORDER_DEFAULTS: Mapping[str, Any] = MappingProxyType(
-    {
-        f.name: f.default_factory() if callable(f.default_factory) else f.default
-        for f in dataclasses.fields(Order)
-    }
+ORDER_DEFAULTS: Mapping[str, OrderValue] = MappingProxyType(
+    {f.name: _fieldDefault(f) for f in dataclasses.fields(Order)}
 )
 
 
-def isSet(field: str, value: Any) -> bool:
+def isSet(field: str, value: OrderValue) -> bool:
     """Return True if ``value`` for Order ``field`` is neither None nor
     the field's default.
 
@@ -63,7 +73,7 @@ def isSet(field: str, value: Any) -> bool:
     return value is not None and value != ORDER_DEFAULTS[field]
 
 
-def unset(field: str) -> Any:
+def unset(field: str) -> OrderValue:
     """Return the default (unset) value of Order ``field``.
 
     Factory defaults such as a list or a SoftDollarTier are created fresh,
@@ -73,7 +83,7 @@ def unset(field: str) -> Any:
 
 
 # The factories of Order's defaults made fresh for each Order.
-_DEFAULT_FACTORIES: Mapping[str, Callable[[], Any]] = MappingProxyType(
+_DEFAULT_FACTORIES: Mapping[str, Callable[[], OrderValue]] = MappingProxyType(
     {
         f.name: f.default_factory
         for f in dataclasses.fields(Order)
@@ -108,7 +118,7 @@ class FieldValue:
     """An Order field and the value it holds."""
 
     field: str
-    value: Any
+    value: OrderValue
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,7 +126,7 @@ class FieldIn:
     """An Order field that must hold one of ``allowed``."""
 
     field: str
-    allowed: tuple[Any, ...]
+    allowed: tuple[OrderValue, ...]
 
 
 class Stability(enum.StrEnum):
@@ -148,7 +158,7 @@ class Kind(enum.StrEnum):
 _TAG_KINDS = frozenset({Kind.BOOL, Kind.INT, Kind.FLOAT, Kind.STR})
 
 
-def _realNumber(value: Any) -> float | None:
+def _realNumber(value: OrderValue) -> float | None:
     """Return ``value`` as a float if it is a finite real number, else None.
 
     Accepts int, float, Decimal and numpy numbers, but not bool."""
@@ -161,7 +171,7 @@ def _realNumber(value: Any) -> float | None:
     return real if math.isfinite(real) else None
 
 
-def _wholeNumber(value: Any) -> int | None:
+def _wholeNumber(value: OrderValue) -> int | None:
     """Return ``value`` as an int if it is a whole number, else None.
 
     Accepts int, numpy integers, and real numbers with a whole value such
@@ -201,7 +211,7 @@ class Param:
             raise ValueError(f"{self.name}: only string tag values have allowed values")
         _checkFields(self.name, (self.field,))
 
-    def encode(self, owner: str, value: Any) -> str:
+    def encode(self, owner: str, value: OrderValue) -> str:
         """Encode ``value`` as an IBKR tag value string.
 
         Validates it against the parameter's kind and allowed values;
@@ -227,7 +237,7 @@ class Param:
             )
         return encoded
 
-    def coerce(self, owner: str, value: Any) -> Any:
+    def coerce(self, owner: str, value: OrderValue) -> OrderValue | TagValue:
         """Convert ``value`` to the form this parameter stores in the Order.
 
         Returns a TagValue for a tag parameter, a list of OrderComboLegs
@@ -244,7 +254,7 @@ class Param:
             return _legs(owner, self, value)
         return checkedValue(owner, self.name, self.field, value)
 
-    def given(self, value: Any) -> bool:
+    def given(self, value: OrderValue | TagValue) -> bool:
         """Return True if the coerced ``value`` counts as given.
 
         It must not be None. For a plain field it must also not be the
@@ -254,7 +264,7 @@ class Param:
         )
 
 
-def checkedDecimal(owner: str, name: str, value: Any) -> Decimal:
+def checkedDecimal(owner: str, name: str, value: OrderValue | OrderItem) -> Decimal:
     """Convert ``value`` (a number or numeric string) to a finite Decimal.
 
     Raises :class:`OrderTypeError` for NaN, infinity or an unparseable
@@ -266,8 +276,8 @@ def checkedDecimal(owner: str, name: str, value: Any) -> Decimal:
 
 
 def checkedValue(
-    owner: str, name: str, field: str, value: Any, *, infinity: bool = False
-) -> Any:
+    owner: str, name: str, field: str, value: OrderValue, *, infinity: bool = False
+) -> OrderValue:
     """Validate ``value`` (passed as ``name``) for Order ``field``.
 
     By field type:
@@ -319,7 +329,9 @@ def checkedValue(
     return value
 
 
-def checkedFields(owner: str, fields: Mapping[str, Any]) -> dict[str, Any]:
+def checkedFields(
+    owner: str, fields: Mapping[str, OrderValue]
+) -> dict[str, OrderValue]:
     """Validate Order ``fields`` by field name with :func:`checkedValue`.
 
     +Infinity is allowed where IBKR gives it a meaning. None becomes the
@@ -333,21 +345,23 @@ def checkedFields(owner: str, fields: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def coerced(
-    owner: str, params: tuple[Param, ...], values: Mapping[str, Any]
-) -> dict[str, Any]:
+    owner: str, params: tuple[Param, ...], values: Mapping[str, OrderValue]
+) -> dict[str, OrderValue | TagValue]:
     """Each parameter's value (None when not passed) coerced as
     :meth:`Param.coerce` says, by parameter name."""
     return {p.name: p.coerce(owner, values.get(p.name)) for p in params}
 
 
-def required(owner: str, params: tuple[Param, ...], values: Mapping[str, Any]) -> None:
+def required(
+    owner: str, params: tuple[Param, ...], values: Mapping[str, OrderValue | TagValue]
+) -> None:
     """Refuse a required parameter not given, of the coerced ``values``."""
     missing = [p.name for p in params if p.required and not p.given(values[p.name])]
     if missing:
         raise OrderTypeError(f"{owner} needs {', '.join(missing)}")
 
 
-def _legs(owner: str, param: Param, prices: Any) -> list[OrderComboLeg]:
+def _legs(owner: str, param: Param, prices: OrderValue) -> list[OrderComboLeg]:
     """Build one OrderComboLeg per price in ``prices``, in leg order.
 
     Each price must be a finite number, and there must be at least one."""
@@ -365,19 +379,35 @@ def _legs(owner: str, param: Param, prices: Any) -> list[OrderComboLeg]:
     return legs
 
 
-def paramFields(params: tuple[Param, ...], values: Mapping[str, Any]) -> dict[str, Any]:
+def paramFields(
+    params: tuple[Param, ...], values: Mapping[str, OrderValue | TagValue]
+) -> dict[str, OrderValue]:
     """The Order fields the parameters' coerced ``values`` set; a None
     value leaves its parameter out."""
-    fields: dict[str, Any] = {}
+    fields: dict[str, OrderValue] = {}
+    # A tag parameter's coerced value is its TagValue.
+    tags: dict[str, list[TagValue]] = {}
     for p in params:
         value = values[p.name]
         if value is None:
             continue
-        if p.tag:
-            fields.setdefault(p.field, []).append(value)
+        if p.tag and isinstance(value, TagValue):
+            tags.setdefault(p.field, []).append(value)
         else:
             fields[p.field] = value
-    return fields
+    return fields | tags
+
+
+def tagValues(
+    params: tuple[Param, ...], values: Mapping[str, OrderValue | TagValue], field: str
+) -> list[TagValue]:
+    """The TagValues that the tag parameters' coerced ``values`` add to
+    Order ``field``, in parameter order; a None value adds none."""
+    return [
+        value
+        for p in params
+        if p.tag and p.field == field and isinstance(value := values[p.name], TagValue)
+    ]
 
 
 def checkTagParams(owner: str, params: tuple[Param, ...], field: str) -> None:
@@ -434,7 +464,7 @@ class OrderTypeSpec:
                 )
 
     @property
-    def definingFields(self) -> Mapping[str, Any]:
+    def definingFields(self) -> Mapping[str, OrderValue]:
         return {d.field: d.value for d in self.defining}
 
     @property
@@ -500,7 +530,7 @@ class Modifier(Protocol):
     def conditions(self) -> tuple[FieldIn, ...]: ...
 
     @property
-    def orderFields(self) -> dict[str, Any]: ...
+    def orderFields(self) -> dict[str, OrderValue]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -515,15 +545,17 @@ class Routing:
     conditions: ClassVar[tuple[FieldIn, ...]] = ()
 
     @property
-    def orderFields(self) -> dict[str, Any]:
+    def orderFields(self) -> dict[str, OrderValue]:
         return {"smartComboRoutingParams": list(self.params)}
 
 
-def buildRouting(params: tuple[Param, ...], values: Mapping[str, Any]) -> Routing:
+def buildRouting(
+    params: tuple[Param, ...], values: Mapping[str, OrderValue]
+) -> Routing:
     """A Routing from its parameter values, checked as an algo's are."""
     given = coerced(Routing.title, params, values)
     required(Routing.title, params, given)
-    return Routing(tuple(paramFields(params, given).get("smartComboRoutingParams", [])))
+    return Routing(tuple(tagValues(params, given, "smartComboRoutingParams")))
 
 
 @dataclass(frozen=True, slots=True)
@@ -547,7 +579,7 @@ class Algo:
         return self.spec.conditions
 
     @property
-    def orderFields(self) -> dict[str, Any]:
+    def orderFields(self) -> dict[str, OrderValue]:
         return {"algoStrategy": self.spec.strategy, "algoParams": list(self.params)}
 
 
@@ -571,7 +603,7 @@ class Adjustment:
         _checkFields(self.title, [f.field for f in self.fields])
 
     @property
-    def orderFields(self) -> dict[str, Any]:
+    def orderFields(self) -> dict[str, OrderValue]:
         return {f.field: f.value for f in self.fields}
 
 
@@ -583,24 +615,42 @@ class OrderTypeError(ValueError):
 _CORE = frozenset({"orderType", "action", "totalQuantity"})
 
 
-def buildAlgo(spec: AlgoSpec, values: Mapping[str, Any]) -> Algo:
+def buildAlgo(spec: AlgoSpec, values: Mapping[str, OrderValue]) -> Algo:
     """An Algo for ``spec`` from its parameter values (None leaves a
     parameter to IBKR's default)."""
     given = coerced(spec.className, spec.params, values)
     required(spec.className, spec.params, given)
-    return Algo(spec, tuple(paramFields(spec.params, given).get("algoParams", [])))
+    return Algo(spec, tuple(tagValues(spec.params, given, "algoParams")))
+
+
+def setFields(order: Order, fields: Mapping[str, OrderValue]) -> Order:
+    """Set ``fields`` on ``order`` and return it, as the Order constructor
+    takes them: a name that is no Order field raises TypeError, and the
+    Decimal fields are coerced again.
+
+    The fields are named at run time, so they are set one by one rather
+    than passed to the constructor, whose parameters each take one type."""
+    unknown = [name for name in fields if name not in ORDER_DEFAULTS]
+    if unknown:
+        raise TypeError(
+            f"Order.__init__() got an unexpected keyword argument {unknown[0]!r}"
+        )
+    for name, value in fields.items():
+        setattr(order, name, value)
+    order.__post_init__()
+    return order
 
 
 def build(
     spec: OrderTypeSpec,
     action: str,
-    totalQuantity: Any,
-    values: Mapping[str, Any],
-    extra: Mapping[str, Any],
+    totalQuantity: Decimal | float | str,
+    values: Mapping[str, OrderValue],
+    extra: Mapping[str, OrderValue],
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-) -> dict[str, Any]:
+) -> dict[str, OrderValue]:
     """Build the Order fields for ``spec``.
 
     Uses the parameter ``values`` (by parameter name) and other Order
@@ -650,7 +700,7 @@ def build(
     for group in spec.exactlyOne:
         if sum([params[name].given(given[name]) for name in group]) != 1:
             raise OrderTypeError(f"{owner} needs exactly one of {', '.join(group)}")
-    built = {
+    built: dict[str, OrderValue] = {
         "orderType": spec.orderType,
         "action": action,
         "totalQuantity": quantity,

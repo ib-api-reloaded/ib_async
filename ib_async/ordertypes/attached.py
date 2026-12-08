@@ -10,11 +10,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any
 
-from ..order import Order
+from ..order import Order, OrderValue
 from .generated import MarketOrder
-from .spec import Adjustment, FieldValue, OrderTypeError, checkedDecimal
+from .spec import (
+    Adjustment,
+    Algo,
+    FieldValue,
+    OrderTypeError,
+    Routing,
+    checkedDecimal,
+)
 
 __all__ = ["AdjustToStop", "AdjustToStopLimit", "AdjustToTrail", "FxHedgeOrder"]
 
@@ -129,7 +135,15 @@ def AdjustToTrail(
 _FX_HEDGE_FIELDS = frozenset({"parentId", "hedgeType"})
 
 
-def FxHedgeOrder(parent: Order, action: str, **kwargs: Any) -> Order:
+def FxHedgeOrder(
+    parent: Order,
+    action: str,
+    *,
+    algo: Algo | None = None,
+    routing: Routing | None = None,
+    adjust: Adjustment | None = None,
+    **kwargs: OrderValue,
+) -> Order:
     """A market order attached to ``parent`` that hedges its currency
     exposure: an FX hedge (hedgeType "F"), whose quantity is always 0.
 
@@ -148,4 +162,13 @@ def FxHedgeOrder(parent: Order, action: str, **kwargs: Any) -> Order:
     clash = sorted(_FX_HEDGE_FIELDS & set(kwargs))
     if clash:
         raise OrderTypeError(f"FxHedgeOrder sets {', '.join(clash)} itself")
-    return MarketOrder(action, 0, parentId=parent.orderId, hedgeType="F", **kwargs)
+    return MarketOrder(
+        action,
+        0,
+        parentId=parent.orderId,
+        hedgeType="F",
+        algo=algo,
+        routing=routing,
+        adjust=adjust,
+        **kwargs,
+    )

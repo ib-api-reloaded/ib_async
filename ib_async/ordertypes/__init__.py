@@ -57,7 +57,7 @@ from .spec import (
 
 if TYPE_CHECKING:
     from ..contract import Contract
-    from ..order import Order
+    from ..order import Order, OrderValue
 
 
 def specsOf(order: Order) -> list[OrderTypeSpec]:
@@ -80,7 +80,7 @@ def specsOf(order: Order) -> list[OrderTypeSpec]:
     )
 
 
-def _takes(param: Param, value: object) -> bool:
+def _takes(param: Param, value: OrderValue) -> bool:
     """Whether ``param``'s constructor argument may be ``value``, as an
     order holds it (an up-to-mid order's infinite competeAgainstBestOffset
     is no Pegged to Best order's); a tag value or leg prices, held as a

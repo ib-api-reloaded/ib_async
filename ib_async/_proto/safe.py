@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Final, TypeGuard, TypeVar
 from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
+from .. import ids
 from ..util import UNSET_DECIMAL, UNSET_DOUBLE, UNSET_INTEGER, UNSET_LONG
 
 if TYPE_CHECKING:
@@ -31,8 +32,11 @@ if TYPE_CHECKING:
 # intentionally left out — for those, ``None`` is the domain unset sentinel
 # and is meant to skip the wire emission. If a caller sets ``None`` on a
 # plain ``int``, ``float``, ``bool`` or ``str`` field with a real default,
-# the field is set back to that default.
-_PLAIN_SCALAR_TYPES: Final[frozenset[str]] = frozenset({"int", "float", "bool", "str"})
+# the field is set back to that default. An id alias from ``ib_async.ids``
+# (``OrderId``, ``ConId``, ...) names a plain int or str, so it counts too.
+_PLAIN_SCALAR_TYPES: Final[frozenset[str]] = frozenset(
+    {"int", "float", "bool", "str", *ids.__all__}
+)
 
 T = TypeVar("T")
 

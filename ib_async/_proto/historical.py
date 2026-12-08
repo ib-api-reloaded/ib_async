@@ -33,6 +33,7 @@ proto.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
 
@@ -453,7 +454,7 @@ def createHistoricalDataRequestProto(
     useRTH: int,
     formatDate: int,
     keepUpToDate: bool,
-    chartOptions: list[TagValue] | None = None,
+    chartOptions: Sequence[TagValue] | None = None,
 ) -> HistoricalDataRequest_pb2.HistoricalDataRequest:
     # Each scalar is written only when set, as IBKR's server expects:
     # ints unless the UNSET_INTEGER sentinel; strings when non-empty;
@@ -495,7 +496,7 @@ def createRealTimeBarsRequestProto(
     barSize: int,
     whatToShow: str,
     useRTH: bool,
-    realTimeBarsOptions: list[TagValue] | None = None,
+    realTimeBarsOptions: Sequence[TagValue] | None = None,
 ) -> RealTimeBarsRequest_pb2.RealTimeBarsRequest:
     proto = RealTimeBarsRequest_pb2.RealTimeBarsRequest()
     if reqId != UNSET_INTEGER:
@@ -577,7 +578,7 @@ def createHistoricalTicksRequestProto(
     whatToShow: str,
     useRTH: int,
     ignoreSize: bool,
-    miscOptions: list[TagValue] | None = None,
+    miscOptions: Sequence[TagValue] | None = None,
 ) -> HistoricalTicksRequest_pb2.HistoricalTicksRequest:
     proto = HistoricalTicksRequest_pb2.HistoricalTicksRequest()
     if reqId != UNSET_INTEGER:

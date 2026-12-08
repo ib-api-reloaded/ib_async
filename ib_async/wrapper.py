@@ -42,6 +42,7 @@ from ib_async.contract import (
     ScanData,
 )
 from ib_async.depth import DepthOperation
+from ib_async.ids import ClientId, ConId, ExecId, OrderId, PermId, ReqId
 from ib_async.objects import (
     AccountValue,
     BarData,
@@ -103,9 +104,10 @@ if TYPE_CHECKING:
     from ib_async._pb.ConfigResponse_pb2 import ConfigResponse
     from ib_async._pb.UpdateConfigResponse_pb2 import UpdateConfigResponse
     from ib_async.ib import IB
+    from ib_async.objects import SmartComponent
 
 
-OrderKeyType: TypeAlias = int | tuple[int, int]
+OrderKeyType: TypeAlias = PermId | tuple[ClientId, OrderId]
 TickDict: TypeAlias = dict[int, str]
 
 PRICE_TICK_MAP: Final[TickDict] = {
@@ -284,7 +286,7 @@ class RequestError(Exception):
     a single request.
     """
 
-    def __init__(self, reqId: int, code: int, message: str):
+    def __init__(self, reqId: ReqId, code: int, message: str) -> None:
         """
         Args:
           reqId: Original request ID.
@@ -632,25 +634,25 @@ class Wrapper(Generic[EmptyT]):
     acctSummary: dict[tuple[str, str, str], AccountValue] = field(init=False)
     """ (account, tag, currency) -> AccountValue """
 
-    portfolio: dict[str, dict[int, PortfolioItem]] = field(init=False)
+    portfolio: dict[str, dict[ConId, PortfolioItem]] = field(init=False)
     """ account -> conId -> PortfolioItem """
 
-    positions: dict[str, dict[int, Position]] = field(init=False)
+    positions: dict[str, dict[ConId, Position]] = field(init=False)
     """ account -> conId -> Position """
 
     trades: dict[OrderKeyType, Trade] = field(init=False)
     """ (client, orderId) or permId -> Trade """
 
-    permId2Trade: dict[int, Trade] = field(init=False)
+    permId2Trade: dict[PermId, Trade] = field(init=False)
     """ permId -> Trade """
 
-    fills: dict[str, Fill] = field(init=False)
+    fills: dict[ExecId, Fill] = field(init=False)
     """ execId -> Fill """
 
-    _liveExecIds: set[str] = field(init=False)
+    _liveExecIds: set[ExecId] = field(init=False)
     """Executions already emitted through the live event surface."""
 
-    _attachedExecIds: set[str] = field(init=False)
+    _attachedExecIds: set[ExecId] = field(init=False)
     """Executions whose Fill is in their Trade's ``fills``. An execution
     belongs to one order, so this answers for its Trade."""
 
@@ -658,7 +660,7 @@ class Wrapper(Generic[EmptyT]):
     """The fills for each execId up to its final period, to notice a
     correction (see ``_noteCorrection``)."""
 
-    _fillsAwaitingTrade: dict[int, list[str]] = field(init=False)
+    _fillsAwaitingTrade: dict[PermId, list[ExecId]] = field(init=False)
     """Live executions that arrived before their order had a Trade, by
     permId. The Trade takes them in, with their events, when it appears."""
 
@@ -671,7 +673,7 @@ class Wrapper(Generic[EmptyT]):
     # cross-client / orphan reports never paired by an execDetails on
     # this client cannot grow this dict without limit. Cleared on reset
     # alongside ``fills``.
-    _pendingCommissionReports: OrderedDict[str, CommissionReport] = field(init=False)
+    _pendingCommissionReports: OrderedDict[ExecId, CommissionReport] = field(init=False)
 
     newsTicks: list[NewsTick] = field(init=False)
 
@@ -689,14 +691,14 @@ class Wrapper(Generic[EmptyT]):
     time: float = field(init=False)
 
     accounts: list[str] = field(init=False)
-    clientId: int = field(init=False)
+    clientId: ClientId = field(init=False)
     # Active reqId for the (singleton) Wall Street Horizon meta /
     # event subscriptions. ``IB.reqWshMetaData`` /
     # ``IB.reqWshEventData`` and their cancel siblings coordinate
     # through these per-connection slots; they are reset to 0 in
     # :meth:`reset` so a watchdog reconnect starts fresh.
-    _wshMetaReqId: int = field(init=False)
-    _wshEventReqId: int = field(init=False)
+    _wshMetaReqId: ReqId = field(init=False)
+    _wshEventReqId: ReqId = field(init=False)
     _timeout: float = field(init=False)
 
     requests: RequestRegistry = field(init=False)
@@ -721,7 +723,7 @@ class Wrapper(Generic[EmptyT]):
     # new registry shares them, and the client counts into them too.
     tally: Tally = field(default_factory=Tally, init=False, repr=False)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         # extract values from defaults objects just to use locally
         self.defaultTimezone = self.defaults.timezone
         self.defaultEmptyPrice = self.defaults.emptyPrice
@@ -729,7 +731,7 @@ class Wrapper(Generic[EmptyT]):
 
         self.reset()
 
-    def reset(self):
+    def reset(self) -> None:
         self.accountValues = {}
         self.acctSummary = {}
         self.portfolio = defaultdict(dict)
@@ -762,7 +764,7 @@ class Wrapper(Generic[EmptyT]):
         self._get_ticker = self.subscriptions.get_ticker
         self.setTimeout(0)
 
-    def connectionClosed(self):
+    def connectionClosed(self) -> None:
         """Tear down every awaiter and observable in a deterministic order.
 
         IBKR runs a daily server-side reset; the client is expected to
@@ -845,7 +847,7 @@ class Wrapper(Generic[EmptyT]):
 
         return value.astimezone(self.defaultTimezone)
 
-    def contractForReqId(self, reqId: int) -> Contract | None:
+    def contractForReqId(self, reqId: ReqId) -> Contract | None:
         """
         Return the originating contract for ``reqId`` if one is known,
         consulting the subscription side first and falling back to the
@@ -866,18 +868,20 @@ class Wrapper(Generic[EmptyT]):
             return req.contract
         return None
 
-    def _snapshotContractForReqId(self, reqId: int) -> Contract | None:
+    def _snapshotContractForReqId(self, reqId: ReqId) -> Contract | None:
         """Return a defensive copy of the contract for ``reqId`` so a
         stored snapshot survives later mutation of the original
         Contract. Used by ``tickNews`` to stamp NewsTick events."""
         contract = self.contractForReqId(reqId)
         return Contract.recreate(contract) if contract else None
 
-    def orderKey(self, clientId: int, orderId: int, permId: int) -> OrderKeyType:
+    def orderKey(
+        self, clientId: ClientId, orderId: OrderId, permId: PermId
+    ) -> OrderKeyType:
         # an order placed manually from TWS has no API orderId
         return permId if orderId <= 0 else (clientId, orderId)
 
-    def setTimeout(self, timeout: float):
+    def setTimeout(self, timeout: float) -> None:
         self.lastTime = datetime.now(self.defaultTimezone)
         if self._timeoutHandle:
             self._timeoutHandle.cancel()
@@ -888,7 +892,7 @@ class Wrapper(Generic[EmptyT]):
         if timeout:
             self._setTimer(timeout)
 
-    def _setTimer(self, delay: float = 0):
+    def _setTimer(self, delay: float = 0) -> None:
         if self.lastTime == datetime.min:
             return
 
@@ -908,7 +912,9 @@ class Wrapper(Generic[EmptyT]):
 
     # Helper methods for tick processing
 
-    def _processTimestampTick(self, ticker: Ticker[EmptyT], fieldName: str, value: str):
+    def _processTimestampTick(
+        self, ticker: Ticker[EmptyT], fieldName: str, value: str
+    ) -> None:
         """Convert timestamp string to datetime and set on ticker field."""
         timestamp = int(value)
         # Only populate if timestamp isn't '0' (we don't want to report "last trade: 20,000 days ago")
@@ -953,60 +959,62 @@ class Wrapper(Generic[EmptyT]):
 
     # wrapper methods
 
-    def connectAck(self):
+    def connectAck(self) -> None:
         pass
 
-    def nextValidId(self, reqId: int):
+    def nextValidId(self, reqId: ReqId) -> None:
         # Bump the client's reqId sequence so subsequent requests don't
         # collide with the server-side counter. This is the only place
         # the request ids are updated from TWS.
         if reqId > 0:
             self.ib.client.updateReqId(reqId)
 
-    def managedAccounts(self, accountsList: str):
+    def managedAccounts(self, accountsList: str) -> None:
         self.accounts = [a for a in accountsList.split(",") if a]
 
-    def updateAccountTime(self, timestamp: str):
+    def updateAccountTime(self, timestamp: str) -> None:
         pass
 
-    def updateAccountValue(self, tag: str, val: str, currency: str, account: str):
+    def updateAccountValue(
+        self, tag: str, val: str, currency: str, account: str
+    ) -> None:
         key = (account, tag, currency, "")
         acctVal = AccountValue(account, tag, val, currency, "")
         self.accountValues[key] = acctVal
         self.ib.accountValueEvent.emit(acctVal)
 
-    def accountDownloadEnd(self, _account: str):
+    def accountDownloadEnd(self, _account: str) -> None:
         # sent after updateAccountValue and updatePortfolio both finished;
         # the values are in accountValues, and the request answers None
         self.requests.set_result(SingletonKey("accountValues"), None)
 
     def accountUpdateMulti(
         self,
-        reqId: int,
+        reqId: ReqId,
         account: str,
         modelCode: str,
         tag: str,
         val: str,
         currency: str,
-    ):
+    ) -> None:
         key = (account, tag, currency, modelCode)
         acctVal = AccountValue(account, tag, val, currency, modelCode)
         self.accountValues[key] = acctVal
         self.ib.accountValueEvent.emit(acctVal)
 
-    def accountUpdateMultiEnd(self, reqId: int):
+    def accountUpdateMultiEnd(self, reqId: ReqId) -> None:
         # The values are in accountValues; the request answers None.
         self.requests.set_result(ReqIdKey(reqId), None)
 
     def accountSummary(
-        self, reqId: int, account: str, tag: str, value: str, currency: str
-    ):
+        self, reqId: ReqId, account: str, tag: str, value: str, currency: str
+    ) -> None:
         key = (account, tag, currency)
         acctVal = AccountValue(account, tag, value, currency, "")
         self.acctSummary[key] = acctVal
         self.ib.accountSummaryEvent.emit(acctVal)
 
-    def accountSummaryEnd(self, reqId: int):
+    def accountSummaryEnd(self, reqId: ReqId) -> None:
         # The values are in acctSummary; the request answers None.
         self.requests.set_result(ReqIdKey(reqId), None)
 
@@ -1020,7 +1028,7 @@ class Wrapper(Generic[EmptyT]):
         unrealizedPNL: Decimal | None,
         realizedPNL: Decimal | None,
         account: str,
-    ):
+    ) -> None:
         contract = Contract.recreate(contract)
         portfItem = PortfolioItem(
             contract,
@@ -1054,7 +1062,7 @@ class Wrapper(Generic[EmptyT]):
         contract: Contract,
         posSize: Decimal | None,
         avgCost: Decimal | None,
-    ):
+    ) -> None:
         contract = Contract.recreate(contract)
         position = Position(account, contract, posSize, avgCost)
         positions = self.positions[account]
@@ -1075,18 +1083,18 @@ class Wrapper(Generic[EmptyT]):
 
         self.ib.positionEvent.emit(position)
 
-    def positionEnd(self):
+    def positionEnd(self) -> None:
         self.requests.set_result(SingletonKey("positions"))
 
     def positionMulti(
         self,
-        reqId: int,
+        reqId: ReqId,
         account: str,
         modelCode: str,
         contract: Contract,
         pos: Decimal | None,
         avgCost: Decimal | None,
-    ):
+    ) -> None:
         # The rows of IB.reqPositionsMulti, collected for its request. They
         # stay out of the account-wide ``positions``: a row filtered by
         # model is that model's share, not the account's position.
@@ -1097,16 +1105,16 @@ class Wrapper(Generic[EmptyT]):
             )
             self.requests.append(ReqIdKey(reqId), position)
 
-    def positionMultiEnd(self, reqId: int):
+    def positionMultiEnd(self, reqId: ReqId) -> None:
         self.requests.set_result(ReqIdKey(reqId))
 
     def pnl(
         self,
-        reqId: int,
+        reqId: ReqId,
         dailyPnL: float | None,
         unrealizedPnL: float | None,
         realizedPnL: float | None,
-    ):
+    ) -> None:
         sub = self.subscriptions.get_sub(reqId)
         if not isinstance(sub, PnLSub):
             return
@@ -1119,13 +1127,13 @@ class Wrapper(Generic[EmptyT]):
 
     def pnlSingle(
         self,
-        reqId: int,
+        reqId: ReqId,
         pos: Decimal | None,
         dailyPnL: float | None,
         unrealizedPnL: float | None,
         realizedPnL: float | None,
         value: float | None,
-    ):
+    ) -> None:
         sub = self.subscriptions.get_sub(reqId)
         if not isinstance(sub, PnLSingleSub):
             return
@@ -1139,8 +1147,8 @@ class Wrapper(Generic[EmptyT]):
         self.ib.pnlSingleEvent.emit(pnlSingle)
 
     def openOrder(
-        self, orderId: int, contract: Contract, order: Order, orderState: OrderState
-    ):
+        self, orderId: OrderId, contract: Contract, order: Order, orderState: OrderState
+    ) -> None:
         """
         This wrapper is called to:
 
@@ -1208,10 +1216,12 @@ class Wrapper(Generic[EmptyT]):
         # "Duplicate order id" error
         self.ib.client.updateReqId(orderId + 1)
 
-    def openOrderEnd(self):
+    def openOrderEnd(self) -> None:
         self.requests.set_result(SingletonKey("openOrders"))
 
-    def completedOrder(self, contract: Contract, order: Order, orderState: OrderState):
+    def completedOrder(
+        self, contract: Contract, order: Order, orderState: OrderState
+    ) -> None:
         # ``completedStatus`` carries the post-hoc terminal state TWS
         # records for completed orders; ``status`` may be unset on this
         # path. Fall back to ``status`` when it is.
@@ -1275,23 +1285,23 @@ class Wrapper(Generic[EmptyT]):
         self.requests.append(SingletonKey("completedOrders"), trade)
         self._takeInEarlierFills(trade)
 
-    def completedOrdersEnd(self):
+    def completedOrdersEnd(self) -> None:
         self.requests.set_result(SingletonKey("completedOrders"))
 
     def orderStatus(
         self,
-        orderId: int,
+        orderId: OrderId,
         status: str,
         filled: Decimal | None,
         remaining: Decimal | None,
         avgFillPrice: Decimal | None,
-        permId: int,
-        parentId: int,
+        permId: PermId,
+        parentId: OrderId,
         lastFillPrice: Decimal | None,
-        clientId: int,
+        clientId: ClientId,
         whyHeld: str,
         mktCapPrice: Decimal | None = None,
-    ):
+    ) -> None:
         key = self.orderKey(clientId, orderId, permId)
         trade = self.trades.get(key)
         if trade:
@@ -1374,7 +1384,9 @@ class Wrapper(Generic[EmptyT]):
                 ", ".join(repeated),
             )
 
-    def execDetails(self, reqId: int, contract: Contract, execution: Execution):
+    def execDetails(
+        self, reqId: ReqId, contract: Contract, execution: Execution
+    ) -> None:
         """
         This wrapper handles both live fills and responses to
         reqExecutions.
@@ -1475,7 +1487,7 @@ class Wrapper(Generic[EmptyT]):
                 self.ib.commissionReportEvent.emit(trade, fill, report)
                 trade.commissionReportEvent.emit(trade, fill, report)
 
-    def execDetailsEnd(self, reqId: int):
+    def execDetailsEnd(self, reqId: ReqId) -> None:
         self.requests.set_result(ReqIdKey(reqId))
 
     def _tradeForExecution(self, execution: Execution) -> Trade | None:
@@ -1490,7 +1502,7 @@ class Wrapper(Generic[EmptyT]):
             trade = self.trades.get(key)
         return trade
 
-    def commissionReport(self, commissionReport: CommissionReport):
+    def commissionReport(self, commissionReport: CommissionReport) -> None:
         # ``commissionReport.yield_`` and ``realizedPNL`` are
         # ``Decimal | None``; ``None`` is the unset value, so they are
         # passed through as decoded rather than substituted.
@@ -1527,7 +1539,7 @@ class Wrapper(Generic[EmptyT]):
             if len(self._pendingCommissionReports) > _MAX_PENDING_COMMISSION_REPORTS:
                 self._pendingCommissionReports.popitem(last=False)
 
-    def orderBound(self, permId: int, clientId: int, orderId: int):
+    def orderBound(self, permId: PermId, clientId: ClientId, orderId: OrderId) -> None:
         # IBKR's contract on this callback is ``(permId, clientId,
         # orderId)``, and the decoder (``_protoOrderBound``) calls us with
         # that argument order. The body stays a no-op — the wrapper has no
@@ -1536,25 +1548,27 @@ class Wrapper(Generic[EmptyT]):
         # method see the values under their documented names.
         pass
 
-    def contractDetails(self, reqId: int, contractDetails: ContractDetails):
+    def contractDetails(self, reqId: ReqId, contractDetails: ContractDetails) -> None:
         self.requests.append(ReqIdKey(reqId), contractDetails)
 
     bondContractDetails = contractDetails
 
-    def contractDetailsEnd(self, reqId: int):
+    def contractDetailsEnd(self, reqId: ReqId) -> None:
         self.requests.set_result(ReqIdKey(reqId))
 
     def symbolSamples(
-        self, reqId: int, contractDescriptions: list[ContractDescription]
-    ):
+        self, reqId: ReqId, contractDescriptions: list[ContractDescription]
+    ) -> None:
         self.requests.set_result(ReqIdKey(reqId), contractDescriptions)
 
-    def marketRule(self, marketRuleId: int, priceIncrements: list[PriceIncrement]):
+    def marketRule(
+        self, marketRuleId: int, priceIncrements: list[PriceIncrement]
+    ) -> None:
         self.requests.set_result(
             CompositeKey("marketRule", (marketRuleId,)), priceIncrements
         )
 
-    def marketDataType(self, reqId: int, marketDataId: int | None):
+    def marketDataType(self, reqId: ReqId, marketDataId: int | None) -> None:
         """IBKR reports the type of market data it serves ``reqId`` with.
         A message without a type reports nothing."""
         ticker = self._get_ticker(reqId)
@@ -1569,7 +1583,7 @@ class Wrapper(Generic[EmptyT]):
             return
         self.pendingTickers.add(ticker)
 
-    def realtimeBar(self, reqId: int, bar: RealTimeBar) -> None:
+    def realtimeBar(self, reqId: ReqId, bar: RealTimeBar) -> None:
         sub = self.subscriptions.get_sub(reqId)
         if not isinstance(sub, RealTimeBarsSub):
             return
@@ -1578,7 +1592,7 @@ class Wrapper(Generic[EmptyT]):
         self.ib.barUpdateEvent.emit(bars, True)
         bars.updateEvent.emit(bars, True)
 
-    def historicalData(self, reqId: int, bar: BarData):
+    def historicalData(self, reqId: ReqId, bar: BarData) -> None:
         key = ReqIdKey(reqId)
         if key not in self.requests:
             return
@@ -1593,7 +1607,7 @@ class Wrapper(Generic[EmptyT]):
 
         self.requests.append(key, bar)
 
-    def historicalDataEnd(self, reqId, _start: str, _end: str):
+    def historicalDataEnd(self, reqId: ReqId, _start: str, _end: str) -> None:
         key = ReqIdKey(reqId)
         req = self.requests.get(key)
         if req is not None:
@@ -1667,7 +1681,7 @@ class Wrapper(Generic[EmptyT]):
 
         return datetime(parsed.year, parsed.month, parsed.day)
 
-    def historicalDataUpdate(self, reqId: int, bar: BarData):
+    def historicalDataUpdate(self, reqId: ReqId, bar: BarData) -> None:
         sub = self.subscriptions.get_sub(reqId)
         if not isinstance(sub, HistoricalBarsSub):
             return
@@ -1708,7 +1722,7 @@ class Wrapper(Generic[EmptyT]):
         self.ib.barUpdateEvent.emit(bars, hasNewBar)
         bars.updateEvent.emit(bars, hasNewBar)
 
-    def headTimestamp(self, reqId: int, headTimestamp: str):
+    def headTimestamp(self, reqId: ReqId, headTimestamp: str) -> None:
         # ``parseIBDatetime`` raises ``ValueError`` for any input it cannot
         # parse, including an unknown timezone name. Any failure is reported
         # as the request's error, so the frame is not silently dropped and
@@ -1719,21 +1733,23 @@ class Wrapper(Generic[EmptyT]):
         except Exception as exc:  # noqa: BLE001 - delivered to the awaiter
             self.requests.set_error(ReqIdKey(reqId), exc)
 
-    def historicalTicks(self, reqId: int, ticks: list[HistoricalTick], done: bool):
+    def historicalTicks(
+        self, reqId: ReqId, ticks: list[HistoricalTick], done: bool
+    ) -> None:
         self.requests.extend(ReqIdKey(reqId), ticks)
         if done:
             self.requests.set_result(ReqIdKey(reqId))
 
     def historicalTicksBidAsk(
-        self, reqId: int, ticks: list[HistoricalTickBidAsk], done: bool
-    ):
+        self, reqId: ReqId, ticks: list[HistoricalTickBidAsk], done: bool
+    ) -> None:
         self.requests.extend(ReqIdKey(reqId), ticks)
         if done:
             self.requests.set_result(ReqIdKey(reqId))
 
     def historicalTicksLast(
-        self, reqId: int, ticks: list[HistoricalTickLast], done: bool
-    ):
+        self, reqId: ReqId, ticks: list[HistoricalTickLast], done: bool
+    ) -> None:
         self.requests.extend(ReqIdKey(reqId), ticks)
         if done:
             self.requests.set_result(ReqIdKey(reqId))
@@ -1741,12 +1757,12 @@ class Wrapper(Generic[EmptyT]):
     # additional wrapper method provided by Client
     def priceSizeTick(
         self,
-        reqId: int,
+        reqId: ReqId,
         tickType: int,
         price: float | None,
         size: float,
         attrib: TickAttrib | None = None,
-    ):
+    ) -> None:
         # ``attrib`` carries the canAutoExecute / pastLimit / preOpen flags
         # decoded from the wire ``attrMask`` bitfield; None when the caller
         # has none.
@@ -1862,7 +1878,7 @@ class Wrapper(Generic[EmptyT]):
         ):
             ticker.ticks.append(TickData(self.lastTime, tickType, price, size))
 
-    def tickSize(self, reqId: int, tickType: int, size: float):
+    def tickSize(self, reqId: ReqId, tickType: int, size: float) -> None:
         ticker = self._get_ticker(reqId)
         if not ticker:
             # Stray size tick after cancel; see :meth:`priceSizeTick`.
@@ -1918,7 +1934,7 @@ class Wrapper(Generic[EmptyT]):
         self._logTick(ticker, tickType, price, size)
         self.pendingTickers.add(ticker)
 
-    def tickSnapshotEnd(self, reqId: int):
+    def tickSnapshotEnd(self, reqId: ReqId) -> None:
         self.requests.set_result(ReqIdKey(reqId))
         # A snapshot's subscription lifecycle ends here: IB auto-completes
         # snapshots, so close it (without a wire cancel — cancelling a
@@ -1934,15 +1950,15 @@ class Wrapper(Generic[EmptyT]):
 
     def tickByTickAllLast(
         self,
-        reqId: int,
+        reqId: ReqId,
         tickType: int,
         time: int,
         price: float | None,
         size: float,
         tickAttribLast: TickAttribLast,
-        exchange,
-        specialConditions,
-    ):
+        exchange: str,
+        specialConditions: str,
+    ) -> None:
         ticker = self._get_ticker(reqId)
         if not ticker:
             # Stray tick after :meth:`IB.cancelTickByTickData`.
@@ -1987,14 +2003,14 @@ class Wrapper(Generic[EmptyT]):
 
     def tickByTickBidAsk(
         self,
-        reqId: int,
+        reqId: ReqId,
         time: int,
         bidPrice: float,
         askPrice: float,
         bidSize: float,
         askSize: float,
         tickAttribBidAsk: TickAttribBidAsk,
-    ):
+    ) -> None:
         ticker = self._get_ticker(reqId)
         if not ticker:
             # Stray tick after :meth:`IB.cancelTickByTickData`.
@@ -2029,7 +2045,7 @@ class Wrapper(Generic[EmptyT]):
         ticker.tickByTicks.append(tick)
         self.pendingTickers.add(ticker)
 
-    def tickByTickMidPoint(self, reqId: int, time: int, midPoint: float):
+    def tickByTickMidPoint(self, reqId: ReqId, time: int, midPoint: float) -> None:
         ticker = self._get_ticker(reqId)
         if not ticker:
             # Stray tick after :meth:`IB.cancelTickByTickData`.
@@ -2045,7 +2061,7 @@ class Wrapper(Generic[EmptyT]):
         ticker.tickByTicks.append(tick)
         self.pendingTickers.add(ticker)
 
-    def tickString(self, reqId: int, tickType: int, value: str):
+    def tickString(self, reqId: ReqId, tickType: int, value: str) -> None:
         if not (ticker := self._get_ticker(reqId)):
             return
 
@@ -2083,7 +2099,7 @@ class Wrapper(Generic[EmptyT]):
                 f"tickString with tickType {tickType}: malformed value: {value!r}"
             )
 
-    def tickGeneric(self, reqId: int, tickType: int, value: float | None):
+    def tickGeneric(self, reqId: ReqId, tickType: int, value: float | None) -> None:
         ticker = self._get_ticker(reqId)
         if not ticker or value is None:
             # Without a value the tick has nothing to show; 0 would read as
@@ -2127,11 +2143,11 @@ class Wrapper(Generic[EmptyT]):
 
     def tickReqParams(
         self,
-        reqId: int,
+        reqId: ReqId,
         minTick: float | None,
         bboExchange: str,
         snapshotPermissions: int,
-    ):
+    ) -> None:
         ticker = self._get_ticker(reqId)
         if not ticker:
             return
@@ -2142,30 +2158,30 @@ class Wrapper(Generic[EmptyT]):
         ticker.bboExchange = bboExchange
         ticker.snapshotPermissions = snapshotPermissions
 
-    def smartComponents(self, reqId, components):
+    def smartComponents(self, reqId: ReqId, components: list[SmartComponent]) -> None:
         self.requests.set_result(ReqIdKey(reqId), components)
 
     def mktDepthExchanges(
         self, depthMktDataDescriptions: list[DepthMktDataDescription]
-    ):
+    ) -> None:
         self.requests.set_result(
             SingletonKey("mktDepthExchanges"), depthMktDataDescriptions
         )
 
     def updateMktDepth(
         self,
-        reqId: int,
+        reqId: ReqId,
         position: int,
         operation: int,
         side: int,
         price: float,
         size: float,
-    ):
+    ) -> None:
         self.updateMktDepthL2(reqId, position, "", operation, side, price, size)
 
     def updateMktDepthL2(
         self,
-        reqId: int,
+        reqId: ReqId,
         position: int,
         marketMaker: str,
         operation: int,
@@ -2173,7 +2189,7 @@ class Wrapper(Generic[EmptyT]):
         price: float,
         size: float,
         isSmartDepth: bool = False,
-    ):
+    ) -> None:
         # operation: 0 = insert, 1 = update, 2 = delete
         # side: 0 = ask, 1 = bid
         ticker = self._get_ticker(reqId)
@@ -2195,7 +2211,7 @@ class Wrapper(Generic[EmptyT]):
 
     def tickOptionComputation(
         self,
-        reqId: int,
+        reqId: ReqId,
         tickType: int,
         tickAttrib: int,
         impliedVol: float | None,
@@ -2206,7 +2222,7 @@ class Wrapper(Generic[EmptyT]):
         vega: float | None,
         theta: float | None,
         undPrice: float | None,
-    ):
+    ) -> None:
         comp = OptionComputation(
             tickAttrib,
             impliedVol if impliedVol != -1 else None,
@@ -2244,19 +2260,19 @@ class Wrapper(Generic[EmptyT]):
             # debug-level keeps the cancel race quiet.
             self._logger.debug(f"tickOptionComputation: Unknown reqId: {reqId}")
 
-    def scannerParameters(self, xml: str):
+    def scannerParameters(self, xml: str) -> None:
         self.requests.set_result(SingletonKey("scannerParams"), xml)
 
     def scannerData(
         self,
-        reqId: int,
+        reqId: ReqId,
         rank: int,
         contractDetails: ContractDetails,
         distance: str,
         benchmark: str,
         projection: str,
         legsStr: str,
-    ):
+    ) -> None:
         data = ScanData(rank, contractDetails, distance, benchmark, projection, legsStr)
         # Live subscription wins over a one-shot reqScannerDataAsync;
         # both deliver the same dataList shape, so the rest of the
@@ -2275,7 +2291,7 @@ class Wrapper(Generic[EmptyT]):
                 dataList.clear()
             dataList.append(data)
 
-    def scannerDataEnd(self, reqId: int):
+    def scannerDataEnd(self, reqId: ReqId) -> None:
         # Resolve which dataList this end-of-stream applies to.
         # One-shot scanner reqs are tracked in :attr:`requests`; live
         # subscriptions in :attr:`subscriptions`. Only the one-shot path
@@ -2292,41 +2308,41 @@ class Wrapper(Generic[EmptyT]):
             self.ib.scannerDataEvent.emit(dataList)
             dataList.updateEvent.emit(dataList)
 
-    def histogramData(self, reqId: int, items: list[HistogramData]):
+    def histogramData(self, reqId: ReqId, items: list[HistogramData]) -> None:
         result = [HistogramData(item.price, item.size) for item in items]
         self.requests.set_result(ReqIdKey(reqId), result)
 
     def securityDefinitionOptionParameter(
         self,
-        reqId: int,
+        reqId: ReqId,
         exchange: str,
-        underlyingConId: int,
+        underlyingConId: ConId,
         tradingClass: str,
         multiplier: str,
         expirations: list[str],
         strikes: list[float],
-    ):
+    ) -> None:
         chain = OptionChain(
             exchange, underlyingConId, tradingClass, multiplier, expirations, strikes
         )
         self.requests.append(ReqIdKey(reqId), chain)
 
-    def securityDefinitionOptionParameterEnd(self, reqId: int):
+    def securityDefinitionOptionParameterEnd(self, reqId: ReqId) -> None:
         self.requests.set_result(ReqIdKey(reqId))
 
-    def newsProviders(self, newsProviders: list[NewsProvider]):
+    def newsProviders(self, newsProviders: list[NewsProvider]) -> None:
         newsProviders = [NewsProvider(code=p.code, name=p.name) for p in newsProviders]
         self.requests.set_result(SingletonKey("newsProviders"), newsProviders)
 
     def tickNews(
         self,
-        reqId: int,
+        reqId: ReqId,
         timeStamp: int,
         providerCode: str,
         articleId: str,
         headline: str,
         extraData: str,
-    ):
+    ) -> None:
         news = NewsTick(
             timeStamp,
             providerCode,
@@ -2347,13 +2363,13 @@ class Wrapper(Generic[EmptyT]):
             ticker.news.append(news)
         self.ib.tickNewsEvent.emit(news)
 
-    def newsArticle(self, reqId: int, articleType: int, articleText: str):
+    def newsArticle(self, reqId: ReqId, articleType: int, articleText: str) -> None:
         article = NewsArticle(articleType, articleText)
         self.requests.set_result(ReqIdKey(reqId), article)
 
     def historicalNews(
-        self, reqId: int, time: str, providerCode: str, articleId: str, headline: str
-    ):
+        self, reqId: ReqId, time: str, providerCode: str, articleId: str, headline: str
+    ) -> None:
         try:
             dt = parseIBDatetime(time)
         except ValueError:
@@ -2370,30 +2386,30 @@ class Wrapper(Generic[EmptyT]):
         )
         self.requests.append(ReqIdKey(reqId), article)
 
-    def historicalNewsEnd(self, reqId, _hasMore: bool):
+    def historicalNewsEnd(self, reqId: ReqId, _hasMore: bool) -> None:
         self.requests.set_result(ReqIdKey(reqId))
 
     def updateNewsBulletin(
         self, msgId: int, msgType: int, message: str, origExchange: str
-    ):
+    ) -> None:
         bulletin = NewsBulletin(msgId, msgType, message, origExchange)
         self.msgId2NewsBulletin[msgId] = bulletin
         self.ib.newsBulletinEvent.emit(bulletin)
 
-    def receiveFA(self, faDataType: int, faXmlData: str):
+    def receiveFA(self, faDataType: int, faXmlData: str) -> None:
         self.requests.set_result(CompositeKey("requestFA", (faDataType,)), faXmlData)
 
-    def replaceFAEnd(self, _reqId: int, _text: str):
+    def replaceFAEnd(self, _reqId: ReqId, _text: str) -> None:
         # No client-side waiter today, so the call is accepted as a no-op
         # rather than raising. If a future feature wants the
         # replace-FA reqId back, hook the registry settle here.
         pass
 
-    def currentTime(self, time: int):
+    def currentTime(self, time: int) -> None:
         dt = datetime.fromtimestamp(time, self.defaultTimezone)
         self.requests.set_result(SingletonKey("currentTime"), dt)
 
-    def currentTimeInMillis(self, timeInMillis: int):
+    def currentTimeInMillis(self, timeInMillis: int) -> None:
         """v3.0 new capability: ms-precision server clock (proto msgId 109).
 
         Settles the ``"currentTimeInMillis"`` singleton so
@@ -2402,15 +2418,15 @@ class Wrapper(Generic[EmptyT]):
         """
         self.requests.set_result(SingletonKey("currentTimeInMillis"), timeInMillis)
 
-    def rerouteMktDataReq(self, reqId: int, conId: int, exchange: str):
+    def rerouteMktDataReq(self, reqId: ReqId, conId: ConId, exchange: str) -> None:
         if (stream := self._streamFor(reqId, "rerouteMktDataReq")) is not None:
             self.ib.rerouteMktDataReqEvent.emit(stream, conId, exchange)
 
-    def rerouteMktDepthReq(self, reqId: int, conId: int, exchange: str):
+    def rerouteMktDepthReq(self, reqId: ReqId, conId: ConId, exchange: str) -> None:
         if (stream := self._streamFor(reqId, "rerouteMktDepthReq")) is not None:
             self.ib.rerouteMktDepthReqEvent.emit(stream, conId, exchange)
 
-    def _streamFor(self, reqId: int, callback: str) -> Stream | None:
+    def _streamFor(self, reqId: ReqId, callback: str) -> Stream | None:
         """The live stream ``reqId`` names, or None (logged) for a stream
         that already ended."""
         sub = self.subscriptions.get_sub(reqId)
@@ -2421,7 +2437,7 @@ class Wrapper(Generic[EmptyT]):
 
     def tickEFP(
         self,
-        reqId: int,
+        reqId: ReqId,
         tickType: int,
         basisPoints: float,
         formattedBasisPoints: str,
@@ -2430,7 +2446,7 @@ class Wrapper(Generic[EmptyT]):
         futureLastTradeDate: str,
         dividendImpact: float,
         dividendsToLastTradeDate: float,
-    ):
+    ) -> None:
         ticker = self._get_ticker(reqId)
         if not ticker:
             return
@@ -2454,40 +2470,40 @@ class Wrapper(Generic[EmptyT]):
 
     def historicalSchedule(
         self,
-        reqId: int,
+        reqId: ReqId,
         startDateTime: str,
         endDateTime: str,
         timeZone: str,
         sessions: list[HistoricalSession],
-    ):
+    ) -> None:
         schedule = HistoricalSchedule(startDateTime, endDateTime, timeZone, sessions)
         self.requests.set_result(ReqIdKey(reqId), schedule)
 
-    def wshMetaData(self, reqId: int, dataJson: str):
+    def wshMetaData(self, reqId: ReqId, dataJson: str) -> None:
         self.ib.wshMetaEvent.emit(dataJson)
         self.requests.set_result(ReqIdKey(reqId), dataJson)
 
-    def wshEventData(self, reqId: int, dataJson: str):
+    def wshEventData(self, reqId: ReqId, dataJson: str) -> None:
         self.ib.wshEvent.emit(dataJson)
         self.requests.set_result(ReqIdKey(reqId), dataJson)
 
-    def userInfo(self, reqId: int, whiteBrandingId: str):
+    def userInfo(self, reqId: ReqId, whiteBrandingId: str) -> None:
         self.requests.set_result(ReqIdKey(reqId), whiteBrandingId)
 
-    def softDollarTiers(self, reqId: int, tiers: list[SoftDollarTier]):
+    def softDollarTiers(self, reqId: ReqId, tiers: list[SoftDollarTier]) -> None:
         self.requests.set_result(ReqIdKey(reqId), tiers)
 
-    def familyCodes(self, familyCodes: list[FamilyCode]):
+    def familyCodes(self, familyCodes: list[FamilyCode]) -> None:
         self.requests.set_result(SingletonKey("familyCodes"), familyCodes)
 
     def error(
         self,
-        reqId: int,
+        reqId: ReqId,
         errorCode: int,
         errorString: str,
         advancedOrderRejectJson: str,
         errorTime: int = 0,
-    ):
+    ) -> None:
         # ``errorTime`` is wall-clock millis since epoch, 0 when the
         # message has none. Default at the tail so callers that don't
         # carry it (older test code, kwarg-form invocations from before
@@ -2752,7 +2768,7 @@ class Wrapper(Generic[EmptyT]):
             self.ib.barUpdateEvent.emit(bars, True)
             bars.updateEvent.emit(bars, True)
 
-    def tcpDataArrived(self):
+    def tcpDataArrived(self) -> None:
         self.lastTime = datetime.now(self.defaultTimezone)
         self.time = time.time()
         for ticker in self.pendingTickers:
@@ -2763,7 +2779,7 @@ class Wrapper(Generic[EmptyT]):
         # In-place clear avoids allocating a fresh set per TCP packet.
         self.pendingTickers.clear()
 
-    def tcpDataProcessed(self):
+    def tcpDataProcessed(self) -> None:
         self.ib.updateEvent.emit()
         if self.pendingTickers:
             for ticker in self.pendingTickers:
@@ -2773,16 +2789,16 @@ class Wrapper(Generic[EmptyT]):
 
             self.ib.pendingTickersEvent.emit(self.pendingTickers)
 
-    def verifyMessageAPI(self, apiData: str):
+    def verifyMessageAPI(self, apiData: str) -> None:
         """3rd-party API authentication callback (TWS verify dialog)."""
 
-    def verifyCompleted(self, isSuccessful: bool, errorText: str):
+    def verifyCompleted(self, isSuccessful: bool, errorText: str) -> None:
         """3rd-party API authentication completion callback."""
 
-    def displayGroupList(self, reqId: int, groups: str):
+    def displayGroupList(self, reqId: ReqId, groups: str) -> None:
         """TWS display-group sync — initial list."""
 
-    def displayGroupUpdated(self, reqId: int, contractInfo: str):
+    def displayGroupUpdated(self, reqId: ReqId, contractInfo: str) -> None:
         """TWS display-group sync — update notification."""
 
     def configResponseProtoBuf(self, configResponseProto: ConfigResponse) -> None:

@@ -34,6 +34,18 @@ Version 3.2.0 (Unreleased)
   resubscriptions under a new reqId (after notice 1101 or a bust
   event), and ``runtimeState().subscriptions.newsBulletins`` shows the
   news bulletin subscription.
+* ``ib_async.ids``: ``ReqId``, ``OrderId``, ``PermId``, ``ConId``,
+  ``ClientId`` and ``ExecId`` name the ids the API passes around, and
+  signatures and fields use them (``IB.streams() -> dict[ReqId,
+  Stream]``, ``Order.orderId: OrderId``). Each is the plain ``int`` or
+  ``str`` it names, so nothing changes at run time.
+* Every function, method and parameter of ib_async is annotated, without
+  ``Any``, so a type checker sees what each takes and returns. Code that
+  passes a value outside a parameter's type, such as a ``Decimal``
+  strike or a numpy integer conId, runs as before but may now get a
+  type checker error. ``IB.bracketOrder`` and ``FxHedgeOrder`` name
+  their ``algo``, ``routing`` and ``adjust`` keywords, which they passed
+  through before.
 
 **Internal**
 
@@ -42,6 +54,10 @@ Version 3.2.0 (Unreleased)
   the same code. ``Wrapper.resubscribe`` resubscribes one, and the
   registry keeps the session's requests that have no reqId (account
   updates, positions, news bulletins, the market data type).
+* ``make lint`` and CI run ruff's annotation rules (``ANN``) on the
+  library and the scripts: an unannotated parameter or return, or an
+  ``Any``, fails the build. Tests, examples and ``docs/conf.py`` are
+  exempt until they are annotated too.
 
 3.1
 ---

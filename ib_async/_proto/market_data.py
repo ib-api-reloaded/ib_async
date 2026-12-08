@@ -32,6 +32,7 @@ proto3 default would otherwise silently swallow a ``True``.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TypeAlias
 
@@ -618,7 +619,7 @@ def createMarketDataRequestProto(
     genericTickList: str,
     snapshot: bool,
     regulatorySnapshot: bool,
-    marketDataOptions: list[TagValue] | None = None,
+    marketDataOptions: Sequence[TagValue] | None = None,
 ) -> MarketDataRequest_pb2.MarketDataRequest:
     # Each scalar is written only when set, as IBKR's server expects:
     # reqId unless the UNSET_INTEGER sentinel; strings when non-empty;
@@ -658,7 +659,7 @@ def createMarketDepthRequestProto(
     contract: Contract,
     numRows: int,
     isSmartDepth: bool,
-    marketDepthOptions: list[TagValue] | None = None,
+    marketDepthOptions: Sequence[TagValue] | None = None,
 ) -> MarketDepthRequest_pb2.MarketDepthRequest:
     proto = MarketDepthRequest_pb2.MarketDepthRequest()
     if reqId != UNSET_INTEGER:

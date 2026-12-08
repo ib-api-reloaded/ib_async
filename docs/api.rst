@@ -47,6 +47,11 @@ Data request values
 
 .. automodule:: ib_async.datarequests.generated
 
+Ids
+---
+
+.. automodule:: ib_async.ids
+
 Objects
 -------
 

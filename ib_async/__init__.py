@@ -37,6 +37,7 @@ from .depth import DepthBook, DepthOperation
 from .flexreport import FlexError, FlexReport
 from .ib import IB, StartupFetch, StartupFetchALL, StartupFetchNONE
 from .ibcontroller import IBC, Watchdog
+from .ids import ClientId, ConId, ExecId, OrderId, PermId, ReqId
 from .objects import (
     AccountValue,
     BarData,
@@ -262,6 +263,12 @@ __all__ = [
     "Ticker",
     "HaltedStatus",
     "MarketDataType",
+    "ClientId",
+    "ConId",
+    "ExecId",
+    "OrderId",
+    "PermId",
+    "ReqId",
     "__version__",
     "__version_info__",
     "RequestError",

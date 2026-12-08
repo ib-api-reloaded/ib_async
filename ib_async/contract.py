@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import NamedTuple
+from typing import NamedTuple, TypedDict, Unpack
 
 from ib_async import util
+from ib_async.ids import ConId
 
 
 @dataclass
@@ -86,7 +88,7 @@ class Contract:
     """
 
     secType: str = ""
-    conId: int = 0
+    conId: ConId = 0
     symbol: str = ""
     lastTradeDateOrContractMonth: str = ""
     lastTradeDate: str = ""
@@ -108,7 +110,7 @@ class Contract:
     deltaNeutralContract: DeltaNeutralContract | None = None
 
     @staticmethod
-    def create(**kwargs) -> Contract:
+    def create(**kwargs: Unpack[_CreateKwargs]) -> Contract:
         """
         Create and a return a specialized contract based on the given secType,
         or a general Contract if secType is not given.
@@ -142,9 +144,15 @@ class Contract:
         return cls(**kwargs)
 
     @staticmethod
-    def recreate(c) -> Contract:
+    def recreate(c: Contract) -> Contract:
         """Convert an existing generic Contract into its most specific type."""
-        return Contract.create(**util.dataclassAsDict(c))
+        # create() picks the class and the secType it sets; the other
+        # fields are copied as they are.
+        recreated = Contract.create(secType=c.secType)
+        for f in dataclasses.fields(c):
+            if f.name != "secType":
+                setattr(recreated, f.name, getattr(c, f.name))
+        return recreated
 
     def isHashable(self) -> bool:
         """Whether this contract can be hashed: a bag always (by its legs
@@ -154,7 +162,7 @@ class Contract:
         conId)."""
         return self.secType == "BAG" or bool(self.conId)
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         # Equal by conId, as they hash, except for a bag (IBKR gives many
         # different spreads the same combo conId) and a continuous future
         # against the front contract it shares its conId with: those compare
@@ -184,7 +192,7 @@ class Contract:
         # CONTFUT gets the same conId as the front contract, invert it here
         return -self.conId if self.secType == "CONTFUT" else self.conId
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         attrs = util.dataclassDisplayFields(self)
 
         if self.__class__ is not Contract:
@@ -197,10 +205,58 @@ class Contract:
     __str__ = __repr__
 
 
+# The Contract fields each contract class takes as keyword arguments:
+# every field its own parameters and secType do not already set.
+class _ContractKwargs(TypedDict, total=False):
+    conId: ConId
+    lastTradeDate: str
+    primaryExchange: str
+    tradingClass: str
+    includeExpired: bool
+    secIdType: str
+    secId: str
+    description: str
+    issuerId: str
+    comboLegsDescrip: str
+    comboLegs: list[ComboLeg]
+    deltaNeutralContract: DeltaNeutralContract | None
+
+
+class _OptionKwargs(_ContractKwargs, total=False):
+    localSymbol: str
+
+
+class _FutureKwargs(_ContractKwargs, total=False):
+    strike: float
+    right: str
+
+
+class _ContFutureKwargs(_FutureKwargs, total=False):
+    lastTradeDateOrContractMonth: str
+
+
+class _StockKwargs(_ContFutureKwargs, _OptionKwargs, total=False):
+    multiplier: str
+
+
+class _BagKwargs(_StockKwargs, total=False):
+    symbol: str
+    exchange: str
+    currency: str
+
+
+class _CreateKwargs(_BagKwargs, total=False):
+    secType: str
+
+
 class Stock(Contract):
     def __init__(
-        self, symbol: str = "", exchange: str = "", currency: str = "", **kwargs
-    ):
+        self,
+        symbol: str = "",
+        exchange: str = "",
+        currency: str = "",
+        **kwargs: Unpack[_StockKwargs],
+    ) -> None:
         """
         Stock contract.
 
@@ -229,8 +285,8 @@ class Option(Contract):
         exchange: str = "",
         multiplier: str = "",
         currency: str = "",
-        **kwargs,
-    ):
+        **kwargs: Unpack[_OptionKwargs],
+    ) -> None:
         """
         Option contract.
 
@@ -271,8 +327,8 @@ class Future(Contract):
         localSymbol: str = "",
         multiplier: str = "",
         currency: str = "",
-        **kwargs,
-    ):
+        **kwargs: Unpack[_FutureKwargs],
+    ) -> None:
         """
         Future contract.
 
@@ -309,8 +365,8 @@ class ContFuture(Contract):
         localSymbol: str = "",
         multiplier: str = "",
         currency: str = "",
-        **kwargs,
-    ):
+        **kwargs: Unpack[_ContFutureKwargs],
+    ) -> None:
         """
         Continuous future contract.
 
@@ -340,8 +396,8 @@ class Forex(Contract):
         exchange: str = "IDEALPRO",
         symbol: str = "",
         currency: str = "",
-        **kwargs,
-    ):
+        **kwargs: Unpack[_StockKwargs],
+    ) -> None:
         """
         Foreign exchange currency pair.
 
@@ -361,7 +417,7 @@ class Forex(Contract):
             self, "CASH", symbol=symbol, exchange=exchange, currency=currency, **kwargs
         )
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         attrs = util.dataclassDisplayFields(self)
         attrs.pop("secType")
         s = "Forex("
@@ -381,8 +437,12 @@ class Forex(Contract):
 
 class Index(Contract):
     def __init__(
-        self, symbol: str = "", exchange: str = "", currency: str = "", **kwargs
-    ):
+        self,
+        symbol: str = "",
+        exchange: str = "",
+        currency: str = "",
+        **kwargs: Unpack[_StockKwargs],
+    ) -> None:
         """
         Index.
 
@@ -398,8 +458,12 @@ class Index(Contract):
 
 class CFD(Contract):
     def __init__(
-        self, symbol: str = "", exchange: str = "", currency: str = "", **kwargs
-    ):
+        self,
+        symbol: str = "",
+        exchange: str = "",
+        currency: str = "",
+        **kwargs: Unpack[_StockKwargs],
+    ) -> None:
         """
         Contract For Difference.
 
@@ -415,8 +479,12 @@ class CFD(Contract):
 
 class Commodity(Contract):
     def __init__(
-        self, symbol: str = "", exchange: str = "", currency: str = "", **kwargs
-    ):
+        self,
+        symbol: str = "",
+        exchange: str = "",
+        currency: str = "",
+        **kwargs: Unpack[_StockKwargs],
+    ) -> None:
         """
         Commodity.
 
@@ -431,7 +499,7 @@ class Commodity(Contract):
 
 
 class Bond(Contract):
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Unpack[_BagKwargs]) -> None:
         """Bond."""
         Contract.__init__(self, "BOND", **kwargs)
 
@@ -446,8 +514,8 @@ class FuturesOption(Contract):
         exchange: str = "",
         multiplier: str = "",
         currency: str = "",
-        **kwargs,
-    ):
+        **kwargs: Unpack[_OptionKwargs],
+    ) -> None:
         """
         Option on a futures contract.
 
@@ -480,27 +548,31 @@ class FuturesOption(Contract):
 
 
 class MutualFund(Contract):
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Unpack[_BagKwargs]) -> None:
         """Mutual fund."""
         Contract.__init__(self, "FUND", **kwargs)
 
 
 class Warrant(Contract):
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Unpack[_BagKwargs]) -> None:
         """Warrant option."""
         Contract.__init__(self, "WAR", **kwargs)
 
 
 class Bag(Contract):
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Unpack[_BagKwargs]) -> None:
         """Bag contract."""
         Contract.__init__(self, "BAG", **kwargs)
 
 
 class Crypto(Contract):
     def __init__(
-        self, symbol: str = "", exchange: str = "", currency: str = "", **kwargs
-    ):
+        self,
+        symbol: str = "",
+        exchange: str = "",
+        currency: str = "",
+        **kwargs: Unpack[_StockKwargs],
+    ) -> None:
         """
         Crypto currency contract.
 
@@ -526,7 +598,7 @@ class TagValue(NamedTuple):
 
 @dataclass
 class ComboLeg:
-    conId: int = 0
+    conId: ConId = 0
     ratio: int = 0
     action: str = ""
     exchange: str = ""
@@ -538,7 +610,7 @@ class ComboLeg:
 
 @dataclass
 class DeltaNeutralContract:
-    conId: int = 0
+    conId: ConId = 0
     delta: float = 0.0
     price: float = 0.0
 
@@ -566,7 +638,7 @@ class ContractDetails:
     orderTypes: str = ""
     validExchanges: str = ""
     priceMagnifier: int = 0
-    underConId: int = 0
+    underConId: ConId = 0
     longName: str = ""
     contractMonth: str = ""
     industry: str = ""

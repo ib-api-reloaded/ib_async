@@ -6,18 +6,22 @@ import math
 import operator
 import sys
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, tzinfo
 from datetime import date as date_
 from decimal import Decimal
-from typing import ClassVar, Generic, Protocol, TypeGuard, overload
+from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeGuard, overload
 
 from eventkit import Event
 
 from ._proto.safe import safe_decimal
 from .contract import Contract, ScanData, TagValue
+from .ids import ClientId, ConId, ExecId, OrderId, PermId, ReqId
 from .util import EPOCH, dataclassRepr
+
+if TYPE_CHECKING:
+    from .util import FieldValue
 
 if sys.version_info >= (3, 13):
     from typing import TypeVar
@@ -67,13 +71,13 @@ class SoftDollarTier:
     val: str = ""
     displayName: str = ""
 
-    def __bool__(self):
+    def __bool__(self) -> bool:
         return bool(self.name or self.val or self.displayName)
 
 
 @dataclass
 class Execution:
-    execId: str = ""
+    execId: ExecId = ""
     time: datetime = field(default=EPOCH)
     acctNumber: str = ""
     exchange: str = ""
@@ -84,9 +88,9 @@ class Execution:
     # those checks across user code.
     shares: Decimal | None = None
     price: Decimal | None = None
-    permId: int = 0
-    clientId: int = 0
-    orderId: int = 0
+    permId: PermId = 0
+    clientId: ClientId = 0
+    orderId: OrderId = 0
     liquidation: int = 0
     cumQty: Decimal | None = None
     avgPrice: Decimal | None = None
@@ -168,7 +172,7 @@ class _CommissionAlias(Generic[V]):
 
 @dataclass
 class CommissionReport:
-    execId: str = ""
+    execId: ExecId = ""
     # IBKR renamed ``commission`` → ``commissionAndFees``
     # to match the wire field name (the combined number IBKR returns
     # includes exchange + regulatory fees in addition to the broker commission).
@@ -189,7 +193,7 @@ class CommissionReport:
 
 @dataclass
 class ExecutionFilter:
-    clientId: int = 0
+    clientId: ClientId = 0
     acctCode: str = ""
     time: str = ""
     symbol: str = ""
@@ -297,7 +301,7 @@ class TradeLogEntry:
 class PnLSingle:
     account: str = ""
     modelCode: str = ""
-    conId: int = 0
+    conId: ConId = 0
     dailyPnL: float | None = None
     unrealizedPnL: float | None = None
     realizedPnL: float | None = None
@@ -325,7 +329,7 @@ class HistoricalSchedule:
 
 @dataclass
 class WshEventData:
-    conId: int | None = None
+    conId: ConId | None = None
     filter: str = ""
     fillWatchlist: bool = False
     fillPortfolio: bool = False
@@ -748,7 +752,7 @@ class OptionComputation:
 @dataclass(slots=True, frozen=True)
 class OptionChain:
     exchange: str
-    underlyingConId: int
+    underlyingConId: ConId
     tradingClass: str
     multiplier: str
     expirations: list[str]
@@ -766,7 +770,7 @@ class OptionStrikes:
     tradingClass: str
     multiplier: Decimal | None  # None when IBKR gives none
     # The contract the options are on, such as one futures month.
-    underlyingConId: int
+    underlyingConId: ConId
     strikes: tuple[float, ...]
 
 
@@ -845,7 +849,7 @@ class TimedOutRequest:
     #: The time limit, in seconds.
     timeout: float
     #: The request's reqId; None for one IBKR answers without a reqId.
-    reqId: int | None = None
+    reqId: ReqId | None = None
     #: The contract the request is about, if any.
     contract: Contract | None = None
 
@@ -860,7 +864,7 @@ class BarDataList(list[BarData]):
           (bars: :class:`.BarDataList`, hasNewBar: bool)
     """
 
-    reqId: int
+    reqId: ReqId
     contract: Contract
     endDateTime: datetime | date_ | str | None
     durationStr: str
@@ -871,14 +875,14 @@ class BarDataList(list[BarData]):
     keepUpToDate: bool
     chartOptions: list[TagValue]
 
-    def __init__(self, *args):
+    def __init__(self, *args: Iterable[BarData]) -> None:
         super().__init__(*args)
         self.updateEvent = Event("updateEvent")
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         return self is other
 
-    def __ne__(self, other) -> bool:
+    def __ne__(self, other: object) -> bool:
         return self is not other
 
     # Identity-hashable to match the identity equality above (list itself
@@ -897,21 +901,21 @@ class RealTimeBarList(list[RealTimeBar]):
           (bars: :class:`.RealTimeBarList`, hasNewBar: bool)
     """
 
-    reqId: int
+    reqId: ReqId
     contract: Contract
     barSize: int
     whatToShow: str
     useRTH: bool
     realTimeBarsOptions: list[TagValue]
 
-    def __init__(self, *args):
+    def __init__(self, *args: Iterable[RealTimeBar]) -> None:
         super().__init__(*args)
         self.updateEvent = Event("updateEvent")
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         return self is other
 
-    def __ne__(self, other) -> bool:
+    def __ne__(self, other: object) -> bool:
         return self is not other
 
     # Identity-hashable to match the identity equality above (list itself
@@ -928,19 +932,19 @@ class ScanDataList(list[ScanData]):
         * ``updateEvent`` (:class:`.ScanDataList`)
     """
 
-    reqId: int
+    reqId: ReqId
     subscription: ScannerSubscription
     scannerSubscriptionOptions: list[TagValue]
     scannerSubscriptionFilterOptions: list[TagValue]
 
-    def __init__(self, *args):
+    def __init__(self, *args: Iterable[ScanData]) -> None:
         super().__init__(*args)
         self.updateEvent = Event("updateEvent")
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         return self is other
 
-    def __ne__(self, other) -> bool:
+    def __ne__(self, other: object) -> bool:
         return self is not other
 
     # Identity-hashable to match the identity equality above (list itself
@@ -950,10 +954,10 @@ class ScanDataList(list[ScanData]):
 
 
 class DynamicObject:
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: FieldValue) -> None:
         self.__dict__.update(kwargs)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         clsName = self.__class__.__name__
         kwargs = ", ".join([f"{k}={v!r}" for k, v in self.__dict__.items()])
         return f"{clsName}({kwargs})"

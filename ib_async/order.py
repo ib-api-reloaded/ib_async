@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import numbers
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from types import GenericAlias, MappingProxyType, UnionType
-from typing import ClassVar, NamedTuple, TypeAlias, get_args, get_type_hints
+from typing import ClassVar, NamedTuple, Self, TypeAlias, get_args, get_type_hints
 
 from eventkit import Event
 
 from .contract import Contract, TagValue
+from .ids import ClientId, ConId, OrderId, PermId
 from .objects import Fill, SoftDollarTier, TradeLogEntry, _CommissionAlias
 from .util import (
     UNSET_DOUBLE,
@@ -31,9 +33,9 @@ class Order:
     https://interactivebrokers.github.io/tws-api/available_orders.html
     """
 
-    orderId: int = 0
-    clientId: int = 0
-    permId: int = 0
+    orderId: OrderId = 0
+    clientId: ClientId = 0
+    permId: PermId = 0
     action: str = ""
     # Primary quantity / price fields are ``Decimal | None`` — ``None``
     # means the wire didn't carry a value, which is falsy under
@@ -50,7 +52,7 @@ class Order:
     ocaType: int = 0
     orderRef: str = ""
     transmit: bool = True
-    parentId: int = 0
+    parentId: OrderId = 0
     blockOrder: bool = False
     sweepToFill: bool = False
     displaySize: int = 0
@@ -90,7 +92,7 @@ class Order:
     volatilityType: int | None = None
     deltaNeutralOrderType: str = ""
     deltaNeutralAuxPrice: Decimal | None = None
-    deltaNeutralConId: int = 0
+    deltaNeutralConId: ConId = 0
     deltaNeutralSettlingFirm: str = ""
     deltaNeutralClearingAccount: str = ""
     deltaNeutralClearingIntent: str = ""
@@ -127,7 +129,7 @@ class Order:
     modelCode: str = ""
     orderComboLegs: list[OrderComboLeg] = field(default_factory=list)
     orderMiscOptions: list[TagValue] = field(default_factory=list)
-    referenceContractId: int = 0
+    referenceContractId: ConId = 0
     peggedChangeAmount: float = 0.0
     isPeggedChangeAmountDecrease: bool = False
     referenceChangeAmount: float = 0.0
@@ -153,9 +155,9 @@ class Order:
     # ships them on the ``PlaceOrderRequest.attachedOrders`` sub-message
     # rather than ``Order`` itself, but the domain dataclass keeps them
     # here so user code at the call site has a single object to populate.
-    slOrderId: int | None = None
+    slOrderId: OrderId | None = None
     slOrderType: str = ""
-    ptOrderId: int | None = None
+    ptOrderId: OrderId | None = None
     ptOrderType: str = ""
     softDollarTier: SoftDollarTier = field(default_factory=SoftDollarTier)
     cashQty: Decimal | None = None
@@ -168,12 +170,12 @@ class Order:
     discretionaryUpToLimitPrice: bool = False
     autoCancelDate: str = ""
     filledQuantity: Decimal | None = None
-    refFuturesConId: int = 0
+    refFuturesConId: ConId = 0
     autoCancelParent: bool = False
     shareholder: str = ""
     imbalanceOnly: bool = False
     routeMarketableToBbo: bool = False
-    parentPermId: int = 0
+    parentPermId: PermId = 0
     usePriceMgmtAlgo: bool = False
     duration: int | None = None
     postToAts: int | None = None
@@ -218,7 +220,7 @@ class Order:
     whatIfType: int | None = None
     hedgeMaxSize: int | None = None
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         attrs = dataclassDisplayFields(self)
         if not self.softDollarTier:
             attrs.pop("softDollarTier", None)
@@ -228,10 +230,10 @@ class Order:
 
     __str__ = __repr__
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         return self is other
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         return id(self)
 
     # The Decimal fields where IBKR gives +Infinity a meaning, kept instead
@@ -260,7 +262,7 @@ def takesInfinity(field: str) -> bool:
     return field in Order._INFINITE_FIELDS
 
 
-def orderDecimal(field: str, value: Decimal | float | str | None) -> Decimal | None:
+def orderDecimal(field: str, value: OrderValue) -> Decimal | None:
     """``value`` as Order's Decimal ``field`` holds it: a finite Decimal
     (:func:`finiteDecimal`), or +Infinity too where IBKR gives it a
     meaning (:func:`takesInfinity`); None for anything else."""
@@ -269,9 +271,7 @@ def orderDecimal(field: str, value: Decimal | float | str | None) -> Decimal | N
     return finiteDecimal(value)
 
 
-def finiteDecimal(
-    value: Decimal | float | numbers.Real | str | None,
-) -> Decimal | None:
+def finiteDecimal(value: OrderValue | OrderItem | numbers.Real) -> Decimal | None:
     """Coerce a user-supplied numeric to ``Decimal | None``.
 
     Floats are converted through ``str()`` so binary-float error (e.g.
@@ -311,7 +311,7 @@ def _isDecimalValue(number: Decimal) -> bool:
 COMPETE_AGAINST_BEST_OFFSET_UP_TO_MID = Decimal("Infinity")
 
 
-def decimalOrInfinity(value: Decimal | float | str | None) -> Decimal | None:
+def decimalOrInfinity(value: OrderValue) -> Decimal | None:
     """Like ``finiteDecimal``, but keep +Infinity as Decimal("Infinity").
 
     Used for fields where IBKR gives +Infinity a meaning; any spelling of
@@ -343,7 +343,7 @@ _COMPLETED_STATUS_TEXT: tuple[tuple[re.Pattern[str], str], ...] = (
 
 @dataclass
 class OrderStatus:
-    orderId: int = 0
+    orderId: OrderId = 0
     status: str = ""
     # Quantity / price fields default to ``None`` so unset is falsy.
     # ``Decimal('NaN')`` would be silently truthy and break ``if filled:``
@@ -351,10 +351,10 @@ class OrderStatus:
     filled: Decimal | None = None
     remaining: Decimal | None = None
     avgFillPrice: Decimal | None = None
-    permId: int = 0
-    parentId: int = 0
+    permId: PermId = 0
+    parentId: OrderId = 0
     lastFillPrice: Decimal | None = None
-    clientId: int = 0
+    clientId: ClientId = 0
     whyHeld: str = ""
     mktCapPrice: Decimal | None = None
 
@@ -481,6 +481,11 @@ class OrderAllocation:
     isMonetary: bool = False
 
 
+# A value OrderState.transform() converts: a margin string or a commission
+# as OrderState holds it, or as a transformer made it.
+OrderStateValue: TypeAlias = str | Decimal | float | None
+
+
 @dataclass
 class OrderState:
     status: str = ""
@@ -550,50 +555,51 @@ class OrderState:
         """True when the broker refused this whatIf preview (see `whatIfErrorCode`)."""
         return self.whatIfErrorCode != 0
 
-    def transform(self, transformer):
+    # The fields transform() converts: the margins (the OutsideRTH ones
+    # too, so numeric() and formatted() convert every margin field alike)
+    # and the commissions.
+    _TRANSFORMED: ClassVar[tuple[str, ...]] = (
+        "initMarginBefore",
+        "maintMarginBefore",
+        "equityWithLoanBefore",
+        "initMarginChange",
+        "maintMarginChange",
+        "equityWithLoanChange",
+        "initMarginAfter",
+        "maintMarginAfter",
+        "equityWithLoanAfter",
+        "initMarginBeforeOutsideRTH",
+        "maintMarginBeforeOutsideRTH",
+        "equityWithLoanBeforeOutsideRTH",
+        "initMarginChangeOutsideRTH",
+        "maintMarginChangeOutsideRTH",
+        "equityWithLoanChangeOutsideRTH",
+        "initMarginAfterOutsideRTH",
+        "maintMarginAfterOutsideRTH",
+        "equityWithLoanAfterOutsideRTH",
+        "commissionAndFees",
+        "minCommission",
+        "maxCommission",
+    )
+
+    def transform(
+        self, transformer: Callable[[OrderStateValue], OrderStateValue]
+    ) -> Self:
         """Convert the numeric values of this OrderState into a new OrderState transformed by 'using'"""
-        return dataclasses.replace(
-            self,
-            initMarginBefore=transformer(self.initMarginBefore),
-            maintMarginBefore=transformer(self.maintMarginBefore),
-            equityWithLoanBefore=transformer(self.equityWithLoanBefore),
-            initMarginChange=transformer(self.initMarginChange),
-            maintMarginChange=transformer(self.maintMarginChange),
-            equityWithLoanChange=transformer(self.equityWithLoanChange),
-            initMarginAfter=transformer(self.initMarginAfter),
-            maintMarginAfter=transformer(self.maintMarginAfter),
-            equityWithLoanAfter=transformer(self.equityWithLoanAfter),
-            # OutsideRTH variants — same str-typed margin shape, populated
-            # from the wire alongside the non-OutsideRTH fields. Without
-            # transforming them ``state.numeric()`` and ``.formatted()``
-            # would silently leave them as raw strings while their
-            # non-OutsideRTH siblings were converted, breaking callers
-            # iterating margin fields uniformly.
-            initMarginBeforeOutsideRTH=transformer(self.initMarginBeforeOutsideRTH),
-            maintMarginBeforeOutsideRTH=transformer(self.maintMarginBeforeOutsideRTH),
-            equityWithLoanBeforeOutsideRTH=transformer(
-                self.equityWithLoanBeforeOutsideRTH
-            ),
-            initMarginChangeOutsideRTH=transformer(self.initMarginChangeOutsideRTH),
-            maintMarginChangeOutsideRTH=transformer(self.maintMarginChangeOutsideRTH),
-            equityWithLoanChangeOutsideRTH=transformer(
-                self.equityWithLoanChangeOutsideRTH
-            ),
-            initMarginAfterOutsideRTH=transformer(self.initMarginAfterOutsideRTH),
-            maintMarginAfterOutsideRTH=transformer(self.maintMarginAfterOutsideRTH),
-            equityWithLoanAfterOutsideRTH=transformer(
-                self.equityWithLoanAfterOutsideRTH
-            ),
-            commissionAndFees=transformer(self.commissionAndFees),
-            minCommission=transformer(self.minCommission),
-            maxCommission=transformer(self.maxCommission),
-        )
+        # A transformer changes the fields' types, which the dataclass
+        # constructor would not accept, so they are set on a copy.
+        transformed = copy.copy(self)
+        for name in self._TRANSFORMED:
+            setattr(transformed, name, transformer(getattr(self, name)))
+        return transformed
 
     def numeric(self, digits: int = 2) -> OrderStateNumeric:
         """Return a new OrderState with the current values values to floats instead of strings as returned from IBKR directly."""
 
-        def floatOrNone(what, precision) -> float | None:
+        def floatOrNone(what: OrderStateValue, precision: int) -> float | None:
             """Attempt to convert input to a float, but if we fail (value is just empty string) return None"""
+            if what is None:
+                return None
             try:
                 # convert
                 floated = float(what)
@@ -615,7 +621,7 @@ class OrderState:
         )
         return numeric.transform(lambda x: floatOrNone(x, digits))
 
-    def formatted(self, digits: int = 2):
+    def formatted(self, digits: int = 2) -> OrderStateNumeric:
         """Return a new OrderState with the current values as formatted strings."""
         return self.numeric(8).transform(
             # 300000.21 -> 300,000.21
@@ -711,7 +717,7 @@ class Trade:
     __str__ = dataclassRepr
 
     # TODO: replace these with an enum?
-    events: ClassVar = (
+    events: ClassVar[tuple[str, ...]] = (
         "statusEvent",
         "modifyEvent",
         "fillEvent",
@@ -721,7 +727,7 @@ class Trade:
         "cancelledEvent",
     )
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         # True once a modification of an order TWS has acknowledged is sent,
         # and it stays True. TWS does not confirm a modification: the status
         # for an accepted one looks like a repeated status, which TWS often
@@ -806,8 +812,8 @@ class BracketOrder(NamedTuple):
 @dataclass
 class OrderCondition:
     @staticmethod
-    def createClass(condType):
-        d = {
+    def createClass(condType: int) -> type[OrderCondition]:
+        d: dict[int, type[OrderCondition]] = {
             1: PriceCondition,
             3: TimeCondition,
             4: MarginCondition,
@@ -817,11 +823,11 @@ class OrderCondition:
         }
         return d[condType]
 
-    def And(self):
+    def And(self) -> Self:
         self.conjunction = "a"
         return self
 
-    def Or(self):
+    def Or(self) -> Self:
         self.conjunction = "o"
         return self
 
@@ -832,7 +838,7 @@ class PriceCondition(OrderCondition):
     conjunction: str = "a"
     isMore: bool = True
     price: float = 0.0
-    conId: int = 0
+    conId: ConId = 0
     exch: str = ""
     triggerMethod: int = 0
 
@@ -868,7 +874,7 @@ class VolumeCondition(OrderCondition):
     conjunction: str = "a"
     isMore: bool = True
     volume: int = 0
-    conId: int = 0
+    conId: ConId = 0
     exch: str = ""
 
 
@@ -878,9 +884,20 @@ class PercentChangeCondition(OrderCondition):
     conjunction: str = "a"
     isMore: bool = True
     changePercent: float = 0.0
-    conId: int = 0
+    conId: ConId = 0
     exch: str = ""
 
+
+# An item of a list an Order field holds, or of a sequence a caller gives
+# for one: a TagValue, a combo leg, a condition, or a combo leg's price
+# (which an order type turns into the leg).
+OrderItem: TypeAlias = TagValue | OrderComboLeg | OrderCondition | Decimal | float | str
+
+# A value of an Order field, as Order holds it or as a caller gives it: a
+# float or a string for a Decimal field, any sequence for a list field.
+OrderValue: TypeAlias = (
+    Decimal | float | int | bool | str | Sequence[OrderItem] | SoftDollarTier | None
+)
 
 # The type of a scalar Order field.
 OrderScalar: TypeAlias = (

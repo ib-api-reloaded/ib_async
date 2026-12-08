@@ -24,6 +24,7 @@ Wire-shape notes:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .._pb import (
@@ -222,7 +223,7 @@ def createNewsArticleRequestProto(
     reqId: int,
     providerCode: str,
     articleId: str,
-    newsArticleOptions: list[TagValue] | None = None,
+    newsArticleOptions: Sequence[TagValue] | None = None,
 ) -> NewsArticleRequest_pb2.NewsArticleRequest:
     """Build a ``NewsArticleRequest`` envelope.
 
@@ -286,7 +287,7 @@ def createHistoricalNewsRequestProto(
     startDateTime: str,
     endDateTime: str,
     totalResults: int,
-    historicalNewsOptions: list[TagValue] | None = None,
+    historicalNewsOptions: Sequence[TagValue] | None = None,
 ) -> HistoricalNewsRequest_pb2.HistoricalNewsRequest:
     """Build a ``HistoricalNewsRequest`` envelope.
 

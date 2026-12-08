@@ -11,11 +11,20 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Literal
 
-from ..order import Order
+from ..ids import ConId
+from ..order import Order, OrderValue
 from .catalog import ALGO_SPECS, COMBO_ROUTING, SPECS
-from .spec import Adjustment, Algo, Routing, build, buildAlgo, buildRouting
+from .spec import (
+    Adjustment,
+    Algo,
+    Routing,
+    build,
+    buildAlgo,
+    buildRouting,
+    setFields,
+)
 
 __all__ = [
     "AccumulateDistribute",
@@ -80,7 +89,7 @@ def MarketOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Market (``MKT``): Buys or sells at the market bid or offer price.
@@ -95,8 +104,9 @@ def MarketOrder(
 
         MarketOrder("BUY", 100)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["MarketOrder"],
             action,
             totalQuantity,
@@ -105,7 +115,7 @@ def MarketOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -117,7 +127,7 @@ def LimitOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Limit (``LMT``): Buys at the limit price or lower, or sells at it or higher.
@@ -133,8 +143,9 @@ def LimitOrder(
 
         LimitOrder("BUY", 100, 50.25)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["LimitOrder"],
             action,
             totalQuantity,
@@ -143,7 +154,7 @@ def LimitOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -155,7 +166,7 @@ def StopOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Stop (``STP``): Becomes a market order once the stop price is reached.
@@ -173,8 +184,9 @@ def StopOrder(
 
         StopOrder("SELL", 100, 45.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["StopOrder"],
             action,
             totalQuantity,
@@ -183,7 +195,7 @@ def StopOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -196,7 +208,7 @@ def StopLimitOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Stop Limit (``STP LMT``): Becomes a limit order once the stop price is
@@ -215,8 +227,9 @@ def StopLimitOrder(
 
         StopLimitOrder("SELL", 100, 44.50, 45.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["StopLimitOrder"],
             action,
             totalQuantity,
@@ -225,7 +238,7 @@ def StopLimitOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -236,7 +249,7 @@ def MarketOnCloseOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Market on Close (``MOC``): A market order executed as close to the closing
@@ -248,8 +261,9 @@ def MarketOnCloseOrder(
 
         MarketOnCloseOrder("SELL", 100)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["MarketOnCloseOrder"],
             action,
             totalQuantity,
@@ -258,7 +272,7 @@ def MarketOnCloseOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -270,7 +284,7 @@ def LimitOnCloseOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Limit on Close (``LOC``): A limit order executed at the close if the closing
@@ -288,8 +302,9 @@ def LimitOnCloseOrder(
 
         LimitOnCloseOrder("SELL", 100, 50.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["LimitOnCloseOrder"],
             action,
             totalQuantity,
@@ -298,7 +313,7 @@ def LimitOnCloseOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -309,7 +324,7 @@ def MarketOnOpenOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Market on Open (``MKT``): A market order executed at the opening price.
@@ -322,8 +337,9 @@ def MarketOnOpenOrder(
 
         MarketOnOpenOrder("BUY", 100)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["MarketOnOpenOrder"],
             action,
             totalQuantity,
@@ -332,7 +348,7 @@ def MarketOnOpenOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -344,7 +360,7 @@ def LimitOnOpenOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Limit on Open (``LMT``): A limit order executed at the open if the opening
@@ -361,8 +377,9 @@ def LimitOnOpenOrder(
 
         LimitOnOpenOrder("BUY", 100, 50.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["LimitOnOpenOrder"],
             action,
             totalQuantity,
@@ -371,7 +388,7 @@ def LimitOnOpenOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -383,7 +400,7 @@ def AtAuctionOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     At Auction (``MTL``): Entered in the pre-market auction to execute at the
@@ -399,8 +416,9 @@ def AtAuctionOrder(
 
         AtAuctionOrder("BUY", 100, 50.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["AtAuctionOrder"],
             action,
             totalQuantity,
@@ -409,7 +427,7 @@ def AtAuctionOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -421,7 +439,7 @@ def MarketIfTouchedOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Market if Touched (``MIT``): Becomes a market order once the touch price is
@@ -439,8 +457,9 @@ def MarketIfTouchedOrder(
 
         MarketIfTouchedOrder("BUY", 100, 48.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["MarketIfTouchedOrder"],
             action,
             totalQuantity,
@@ -449,7 +468,7 @@ def MarketIfTouchedOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -462,7 +481,7 @@ def LimitIfTouchedOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Limit if Touched (``LIT``): Becomes a limit order once the touch price is
@@ -478,8 +497,9 @@ def LimitIfTouchedOrder(
 
         LimitIfTouchedOrder("BUY", 100, 48.10, 48.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["LimitIfTouchedOrder"],
             action,
             totalQuantity,
@@ -488,7 +508,7 @@ def LimitIfTouchedOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -502,7 +522,7 @@ def TrailingStopOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Trailing Stop (``TRAIL``): A stop that follows the market: its stop price
@@ -522,8 +542,9 @@ def TrailingStopOrder(
 
         TrailingStopOrder("SELL", 100, trailingPercent=2.0)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["TrailingStopOrder"],
             action,
             totalQuantity,
@@ -536,7 +557,7 @@ def TrailingStopOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -552,7 +573,7 @@ def TrailingStopLimitOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Trailing Stop Limit (``TRAIL LIMIT``): A trailing stop that, once triggered,
@@ -576,8 +597,9 @@ def TrailingStopLimitOrder(
 
         TrailingStopLimitOrder("SELL", 100, lmtPriceOffset=0.10, trailingAmount=1.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["TrailingStopLimitOrder"],
             action,
             totalQuantity,
@@ -592,7 +614,7 @@ def TrailingStopLimitOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -603,7 +625,7 @@ def MarketToLimitOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Market to Limit (``MTL``): A market order whose unfilled part becomes a
@@ -615,8 +637,9 @@ def MarketToLimitOrder(
 
         MarketToLimitOrder("BUY", 100)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["MarketToLimitOrder"],
             action,
             totalQuantity,
@@ -625,7 +648,7 @@ def MarketToLimitOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -636,7 +659,7 @@ def MarketWithProtectionOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Market with Protection (``MKT PRT``): A market order that, if it does not
@@ -652,8 +675,9 @@ def MarketWithProtectionOrder(
 
         MarketWithProtectionOrder("BUY", 1)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["MarketWithProtectionOrder"],
             action,
             totalQuantity,
@@ -662,7 +686,7 @@ def MarketWithProtectionOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -674,7 +698,7 @@ def StopWithProtectionOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Stop with Protection (``STP PRT``): A stop that becomes a market order with
@@ -689,8 +713,9 @@ def StopWithProtectionOrder(
 
         StopWithProtectionOrder("SELL", 1, 4500.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["StopWithProtectionOrder"],
             action,
             totalQuantity,
@@ -699,7 +724,7 @@ def StopWithProtectionOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -712,7 +737,7 @@ def RelativeOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Relative (Pegged to Primary) (``REL``): Pegged to the national best bid
@@ -732,8 +757,9 @@ def RelativeOrder(
 
         RelativeOrder("BUY", 100, 0.01, 50.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["RelativeOrder"],
             action,
             totalQuantity,
@@ -742,7 +768,7 @@ def RelativeOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -755,7 +781,7 @@ def PassiveRelativeOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Passive Relative (``PASSV REL``): Pegged to the national best bid (buy) or
@@ -772,8 +798,9 @@ def PassiveRelativeOrder(
 
         PassiveRelativeOrder("BUY", 100, 0.01)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["PassiveRelativeOrder"],
             action,
             totalQuantity,
@@ -782,7 +809,7 @@ def PassiveRelativeOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -795,7 +822,7 @@ def PeggedToMarketOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Pegged to Market (``PEG MKT``): Pegged to the national best offer (buy) or
@@ -812,8 +839,9 @@ def PeggedToMarketOrder(
 
         PeggedToMarketOrder("BUY", 100, 0.01)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["PeggedToMarketOrder"],
             action,
             totalQuantity,
@@ -822,7 +850,7 @@ def PeggedToMarketOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -835,7 +863,7 @@ def PeggedToMidpointOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Pegged to Midpoint (``PEG MID``): Pegged to the NBBO midpoint, adjusted by
@@ -851,8 +879,9 @@ def PeggedToMidpointOrder(
 
         PeggedToMidpointOrder("BUY", 100, 50.00, offset=0.01)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["PeggedToMidpointOrder"],
             action,
             totalQuantity,
@@ -861,7 +890,7 @@ def PeggedToMidpointOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -873,7 +902,7 @@ def MidpriceOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Midprice (``MIDPRICE``): Fills at the NBBO midpoint or better.
@@ -891,8 +920,9 @@ def MidpriceOrder(
 
         MidpriceOrder("BUY", 100, 50.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["MidpriceOrder"],
             action,
             totalQuantity,
@@ -901,7 +931,7 @@ def MidpriceOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -914,7 +944,7 @@ def SnapToMidpointOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Snap to Midpoint (``SNAP MID``): Priced once, when placed, at the NBBO
@@ -931,8 +961,9 @@ def SnapToMidpointOrder(
 
         SnapToMidpointOrder("BUY", 100, 50.00, offset=0.01)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["SnapToMidpointOrder"],
             action,
             totalQuantity,
@@ -941,7 +972,7 @@ def SnapToMidpointOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -954,7 +985,7 @@ def SnapToPrimaryOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Snap to Primary (``SNAP PRIM``): Priced once, when placed, at the national
@@ -971,8 +1002,9 @@ def SnapToPrimaryOrder(
 
         SnapToPrimaryOrder("BUY", 100, 50.00, offset=0.01)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["SnapToPrimaryOrder"],
             action,
             totalQuantity,
@@ -981,7 +1013,7 @@ def SnapToPrimaryOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -994,7 +1026,7 @@ def SnapToMarketOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Snap to Market (``SNAP MKT``): Priced once, when placed, at the national
@@ -1011,8 +1043,9 @@ def SnapToMarketOrder(
 
         SnapToMarketOrder("BUY", 100, 50.00, offset=0.01)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["SnapToMarketOrder"],
             action,
             totalQuantity,
@@ -1021,7 +1054,7 @@ def SnapToMarketOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -1034,7 +1067,7 @@ def DiscretionaryOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Discretionary (``LMT``): A limit order with a hidden discretionary amount:
@@ -1051,8 +1084,9 @@ def DiscretionaryOrder(
 
         DiscretionaryOrder("BUY", 100, 50.00, 0.05)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["DiscretionaryOrder"],
             action,
             totalQuantity,
@@ -1061,7 +1095,7 @@ def DiscretionaryOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -1073,7 +1107,7 @@ def SweepToFillOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Sweep to Fill (``LMT``): A limit order that takes the best price and, at
@@ -1090,8 +1124,9 @@ def SweepToFillOrder(
 
         SweepToFillOrder("BUY", 100, 50.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["SweepToFillOrder"],
             action,
             totalQuantity,
@@ -1100,7 +1135,7 @@ def SweepToFillOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -1112,7 +1147,7 @@ def BlockOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Block (``LMT``): A limit order for 50 or more option contracts, executed as
@@ -1127,8 +1162,9 @@ def BlockOrder(
 
         BlockOrder("BUY", 50, 2.50)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["BlockOrder"],
             action,
             totalQuantity,
@@ -1137,7 +1173,7 @@ def BlockOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -1148,7 +1184,7 @@ def BoxTopOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Box Top (``BOX TOP``): A market order at the best price on BOX; any unfilled
@@ -1160,8 +1196,9 @@ def BoxTopOrder(
 
         BoxTopOrder("BUY", 10)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["BoxTopOrder"],
             action,
             totalQuantity,
@@ -1170,7 +1207,7 @@ def BoxTopOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -1186,7 +1223,7 @@ def PeggedToStockOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Pegged to Stock (``PEG STK``): An option order whose price moves by delta
@@ -1212,8 +1249,9 @@ def PeggedToStockOrder(
 
         PeggedToStockOrder("BUY", 1, 0.5, 2.50, stockRefPrice=100.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["PeggedToStockOrder"],
             action,
             totalQuantity,
@@ -1228,7 +1266,7 @@ def PeggedToStockOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -1243,7 +1281,7 @@ def PegBestOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Pegged to Best (IBKR ATS) (``PEG BEST``): Pegged to the best price on IBKR's
@@ -1261,8 +1299,9 @@ def PegBestOrder(
 
         PegBestOrder("BUY", 100, 50.00, 100, 100, 0.01)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["PegBestOrder"],
             action,
             totalQuantity,
@@ -1276,7 +1315,7 @@ def PegBestOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -1292,7 +1331,7 @@ def PegBestUpToMidOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Pegged to Best up to Midpoint (IBKR ATS) (``PEG BEST``): Pegged to the best
@@ -1315,8 +1354,9 @@ def PegBestUpToMidOrder(
 
         PegBestUpToMidOrder("BUY", 100, 50.00, 100, 100, 0.01, 0.005)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["PegBestUpToMidOrder"],
             action,
             totalQuantity,
@@ -1331,7 +1371,7 @@ def PegBestUpToMidOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -1343,7 +1383,7 @@ def IbkrAtsLimitOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Limit (IBKR ATS) (``LMT``): A not-held limit order on IBKR's ATS.
@@ -1359,8 +1399,9 @@ def IbkrAtsLimitOrder(
 
         IbkrAtsLimitOrder("BUY", 100, 50.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["IbkrAtsLimitOrder"],
             action,
             totalQuantity,
@@ -1369,7 +1410,7 @@ def IbkrAtsLimitOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -1384,7 +1425,7 @@ def PegMidOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Pegged to Midpoint (IBKR ATS) (``PEG MID``): Pegged to the midpoint on
@@ -1409,8 +1450,9 @@ def PegMidOrder(
 
         PegMidOrder("BUY", 100, 50.00)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["PegMidOrder"],
             action,
             totalQuantity,
@@ -1424,7 +1466,7 @@ def PegMidOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -1436,7 +1478,7 @@ def ComboLegPricesOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Combo with Leg Prices (``LMT``): A limit order for a combo (BAG) contract
@@ -1454,8 +1496,9 @@ def ComboLegPricesOrder(
 
         ComboLegPricesOrder("BUY", 1, [2.50, 1.20])
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["ComboLegPricesOrder"],
             action,
             totalQuantity,
@@ -1464,7 +1507,7 @@ def ComboLegPricesOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -1476,7 +1519,7 @@ def RelativeLimitComboOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Relative + Limit (combo) (``REL + LMT``): IBKR's relative plus limit combo
@@ -1492,8 +1535,9 @@ def RelativeLimitComboOrder(
 
         RelativeLimitComboOrder("BUY", 1, 2.50)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["RelativeLimitComboOrder"],
             action,
             totalQuantity,
@@ -1502,7 +1546,7 @@ def RelativeLimitComboOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -1513,7 +1557,7 @@ def RelativeMarketComboOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Relative + Market (combo) (``REL + MKT``): A combo order whose legs start as
@@ -1526,8 +1570,9 @@ def RelativeMarketComboOrder(
 
         RelativeMarketComboOrder("BUY", 1)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["RelativeMarketComboOrder"],
             action,
             totalQuantity,
@@ -1536,7 +1581,7 @@ def RelativeMarketComboOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -1549,7 +1594,7 @@ def VolatilityOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Volatility (``VOL``): An option order priced from an implied volatility.
@@ -1568,8 +1613,9 @@ def VolatilityOrder(
 
         VolatilityOrder("BUY", 1, 25.0, 2)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["VolatilityOrder"],
             action,
             totalQuantity,
@@ -1578,7 +1624,7 @@ def VolatilityOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 
@@ -1586,7 +1632,7 @@ def PeggedToBenchmarkOrder(
     action: str,
     totalQuantity: Decimal | float | str,
     startingPrice: Decimal | float | str,
-    referenceContractId: int,
+    referenceContractId: ConId,
     referenceExchangeId: str,
     peggedChangeAmount: float,
     referenceChangeAmount: float,
@@ -1598,7 +1644,7 @@ def PeggedToBenchmarkOrder(
     algo: Algo | None = None,
     routing: Routing | None = None,
     adjust: Adjustment | None = None,
-    **kwargs: Any,
+    **kwargs: OrderValue,
 ) -> Order:
     """
     Pegged to Benchmark (``PEG BENCH``): Pegged to another contract: its price
@@ -1626,8 +1672,9 @@ def PeggedToBenchmarkOrder(
 
         PeggedToBenchmarkOrder("BUY", 100, 50.00, 12345, "ISLAND", 0.02, 0.01)
     """
-    return Order(
-        **build(
+    return setFields(
+        Order(),
+        build(
             SPECS["PeggedToBenchmarkOrder"],
             action,
             totalQuantity,
@@ -1646,7 +1693,7 @@ def PeggedToBenchmarkOrder(
             algo,
             routing,
             adjust,
-        )
+        ),
     )
 
 

@@ -15,7 +15,7 @@ outbound order, say).
 
 from __future__ import annotations
 
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Mapping, MutableMapping, Sequence
 from decimal import Decimal
 
 from .._pb import (
@@ -95,7 +95,7 @@ def _decimalToWireString(value: Decimal | None) -> str:
 
 
 def _fillTagValueMap(
-    items: list[TagValue] | None, target: MutableMapping[str, str]
+    items: Sequence[TagValue] | None, target: MutableMapping[str, str]
 ) -> None:
     """Copy a domain ``list[TagValue]`` into a proto ``map<string,string>``.
 

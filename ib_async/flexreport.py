@@ -8,12 +8,15 @@ import time
 import xml.etree.ElementTree as et
 from contextlib import suppress
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 from urllib.parse import urlparse
 from urllib.request import urlopen
 
 from ib_async import util
 from ib_async.objects import DynamicObject
+
+if TYPE_CHECKING:
+    import polars as pl
 
 _logger = logging.getLogger("ib_async.flexreport")
 
@@ -67,7 +70,12 @@ class FlexReport:
     data: bytes
     root: et.Element
 
-    def __init__(self, token=None, queryId=None, path=None):
+    def __init__(
+        self,
+        token: str | None = None,
+        queryId: str | int | None = None,
+        path: str | os.PathLike[str] | None = None,
+    ) -> None:
         """
         Download a report by giving a valid ``token`` and ``queryId``,
         or load from file by giving a valid ``path``.
@@ -79,7 +87,7 @@ class FlexReport:
         elif path:
             self.load(path)
 
-    def topics(self):
+    def topics(self) -> set[str]:
         """Get the set of topics that can be extracted from this report."""
         return {node.tag for node in self.root.iter() if node.attrib}
 
@@ -101,19 +109,19 @@ class FlexReport:
                         d[k] = int(v)
         return results
 
-    def df(self, topic: str, parseNumbers=True):
+    def df(self, topic: str, parseNumbers: bool = True) -> pl.DataFrame:
         """Same as extract but return the result as a polars DataFrame
         (requires polars: ``pip install "ib_async[polars]"``)."""
         return util.df(self.extract(topic, parseNumbers))
 
-    def get_url(self):
+    def get_url(self) -> str:
         """Generate flexreport URL."""
         return _webUrl(
             os.getenv("IB_FLEXREPORT_URL", FLEXREPORT_URL),
             "IB_FLEXREPORT_URL",
         )
 
-    def download(self, token, queryId):
+    def download(self, token: str, queryId: str | int) -> None:
         """Download report for the given ``token`` and ``queryId``."""
         base_url = self.get_url()
         query = f"t={token}&q={queryId}&v=3"
@@ -151,7 +159,7 @@ class FlexReport:
             break
         _logger.info("Statement retrieved.")
 
-    def load(self, path):
+    def load(self, path: str | os.PathLike[str]) -> None:
         """Load report from XML file. Raises FlexError if the file is not
         valid XML."""
         self.data = Path(path).read_bytes()
@@ -160,7 +168,7 @@ class FlexReport:
         except et.ParseError as e:
             raise FlexError(f"{path} is not a Flex report: {e}") from e
 
-    def save(self, path):
+    def save(self, path: str | os.PathLike[str]) -> None:
         """Save report to XML file."""
         Path(path).write_bytes(self.data)
 

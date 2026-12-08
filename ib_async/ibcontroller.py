@@ -8,13 +8,15 @@ import sys
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
-from typing import ClassVar, Generic
+from types import TracebackType
+from typing import ClassVar, Generic, Self
 
 from eventkit import Event
 
 from ib_async import util
 from ib_async.contract import Contract, Forex
 from ib_async.ib import IB
+from ib_async.ids import ClientId, ReqId
 from ib_async.objects import EmptyT
 
 # Each IBC option's command-line switch, (on Unix, on Windows): one ending
@@ -104,7 +106,7 @@ class IBC:
         IB.run()
     """
 
-    IbcLogLevel: ClassVar = logging.DEBUG
+    IbcLogLevel: ClassVar[int] = logging.DEBUG
 
     twsVersion: int | str
     gateway: bool = False
@@ -120,7 +122,7 @@ class IBC:
     fixpassword: str = ""
     on2fatimeout: str = ""
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not self.twsVersion:
             # IBC's script fails without it, saying so only in its output;
             # refused here, it cannot be retried for good by a Watchdog
@@ -128,28 +130,30 @@ class IBC:
         self._isWindows = sys.platform == "win32"
         if not self.ibcPath:
             self.ibcPath = "/opt/ibc" if not self._isWindows else "C:\\IBC"
-        self._proc = None
-        self._monitor = None
+        self._proc: asyncio.subprocess.Process | None = None
+        self._monitor: asyncio.Future[None] | None = None
         self._logger = logging.getLogger("ib_async.IBC")
         self._warned: set[str] = set()
         self._warnUnswitched()
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         self.start()
         return self
 
-    def __exit__(self, *_exc):
+    def __exit__(
+        self, *_exc: type[BaseException] | BaseException | TracebackType | None
+    ) -> None:
         self.terminate()
 
-    def start(self):
+    def start(self) -> None:
         """Launch TWS/IBG."""
         util.run(self.startAsync())
 
-    def terminate(self):
+    def terminate(self) -> None:
         """Terminate TWS/IBG."""
         util.run(self.terminateAsync())
 
-    async def startAsync(self):
+    async def startAsync(self) -> None:
         if self._proc:
             return
         self._logger.info("Starting")
@@ -192,7 +196,7 @@ class IBC:
                 self._warned.add(k)
                 self._logger.warning("IBC takes no %s on %s; left out", k, platform)
 
-    async def terminateAsync(self):
+    async def terminateAsync(self) -> None:
         if not self._proc:
             return
         self._logger.info("Terminating")
@@ -225,8 +229,9 @@ class IBC:
                         await asyncio.wait_for(self._proc.wait(), timeout=10)
         self._proc = None
 
-    async def monitorAsync(self):
-        while self._proc:
+    async def monitorAsync(self) -> None:
+        # startAsync opens the process with a stdout pipe, so it has one.
+        while self._proc and self._proc.stdout is not None:
             try:
                 line = await self._proc.stdout.readline()
             except (asyncio.CancelledError, GeneratorExit):
@@ -314,7 +319,7 @@ class Watchdog(Generic[EmptyT]):
     ib: IB[EmptyT]
     host: str = "127.0.0.1"
     port: int = 7497
-    clientId: int = 1
+    clientId: ClientId = 1
     connectTimeout: float = 2
     appStartupTime: float = 30
     appTimeout: float = 20
@@ -329,7 +334,7 @@ class Watchdog(Generic[EmptyT]):
     # real clock.
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         self.startingEvent = Event("startingEvent")
         self.startedEvent = Event("startedEvent")
         self.stoppingEvent = Event("stoppingEvent")
@@ -342,18 +347,18 @@ class Watchdog(Generic[EmptyT]):
             raise ValueError("No IB instance supplied")
         if self.ib.isConnected():
             raise ValueError("IB instance must not be connected")
-        self._runner = None
+        self._runner: asyncio.Task[None] | None = None
         self._stopping = asyncio.Event()
         self._logger = logging.getLogger("ib_async.Watchdog")
 
-    def start(self):
+    def start(self) -> asyncio.Task[None]:
         self._logger.info("Starting")
         self.startingEvent.emit(self)
         self._stopping = asyncio.Event()
         self._runner = util.getLoop().create_task(self.runAsync())
         return self._runner
 
-    def stop(self):
+    def stop(self) -> None:
         """Stop the Watchdog loop.
 
         If a startup or retry wait is in progress, it ends immediately and
@@ -379,16 +384,18 @@ class Watchdog(Generic[EmptyT]):
                 if not pending.done():
                     pending.cancel()
 
-    async def runAsync(self):
-        def onTimeout(idlePeriod):
+    async def runAsync(self) -> None:
+        def onTimeout(idlePeriod: float) -> None:
             if not waiter.done():
                 waiter.set_result(None)
 
-        def onError(reqId, errorCode, errorString, contract):
+        def onError(
+            reqId: ReqId, errorCode: int, errorString: str, contract: Contract | None
+        ) -> None:
             if errorCode in {100, 1100} and not waiter.done():
                 waiter.set_exception(Warning(f"Error {errorCode}"))
 
-        def onDisconnected():
+        def onDisconnected() -> None:
             if not waiter.done():
                 waiter.set_exception(Warning("Disconnected"))
 
