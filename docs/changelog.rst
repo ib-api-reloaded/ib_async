@@ -74,6 +74,14 @@ Version 3.2.0 (Unreleased)
   held IBKR's string before. Only a ``Wrapper`` subclass that overrides
   or calls these methods is affected.
 
+**Fixed**
+
+* A Dutch warrant or structured product (``secType`` ``IOPT``) that IBKR
+  sent, in a position, portfolio item, order or execution, came back as a
+  ``Warrant`` with ``secType`` ``WAR``, the type of a standard warrant.
+  It now keeps ``IOPT``. ``Contract.create`` keeps every secType it is
+  given; ``Warrant`` is still ``WAR``.
+
 **Internal**
 
 * Each subscription requests itself, as it cancels itself, so a first

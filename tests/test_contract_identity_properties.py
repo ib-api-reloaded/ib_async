@@ -11,12 +11,14 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Sequence
 
 from hypothesis import given
 from hypothesis import strategies as st
 
 import ib_async as ibi
 from ib_async._subscriptions import SubscriptionRegistry
+from ib_async.enums import SecType
 from tests._property import examples
 
 symbols = st.sampled_from(["A", "B", "ES", "SPY"])
@@ -35,8 +37,11 @@ legs = st.lists(
 
 
 @st.composite
-def contracts(draw: st.DrawFn) -> ibi.Contract:
-    secType = draw(st.sampled_from(["STK", "OPT", "FUT", "CONTFUT", "BAG", "CASH"]))
+def contracts(
+    draw: st.DrawFn, secTypes: Sequence[str] = tuple([s.value for s in SecType])
+) -> ibi.Contract:
+    """A contract of one of ``secTypes``, every secType by default."""
+    secType = draw(st.sampled_from(secTypes))
     conId = draw(st.sampled_from([0, 10, 11, 20, 28812380]))
     return ibi.Contract(
         secType=secType,
@@ -47,6 +52,24 @@ def contracts(draw: st.DrawFn) -> ibi.Contract:
         lastTradeDateOrContractMonth=draw(st.sampled_from(["", "202612"])),
         comboLegs=draw(legs) if secType == "BAG" else [],
     )
+
+
+def test_create_keeps_every_sec_type() -> None:
+    """A contract made for a secType has that secType, whether a class
+    has it (WAR is a Warrant) or not (IOPT, a Dutch warrant or structured
+    product, stays a Contract)."""
+    for secType in SecType:
+        assert ibi.Contract.create(secType=secType).secType == secType
+    assert type(ibi.Contract.create(secType="WAR")) is ibi.Warrant
+    assert type(ibi.Contract.create(secType="IOPT")) is ibi.Contract
+
+
+def test_a_received_iopt_contract_keeps_its_sec_type() -> None:
+    received = ibi.Contract(
+        secType="IOPT", conId=123456, localSymbol="B881G", exchange="SBF"
+    )
+    again = ibi.Contract.recreate(received)
+    assert again == received and again.secType == "IOPT"
 
 
 def identity(contract: ibi.Contract) -> int | None:
@@ -117,7 +140,7 @@ def test_a_bag_is_its_legs_in_the_order_given(data: st.DataObject) -> None:
     """IBKR quotes a spread by its legs as listed, and pairs an order's leg
     prices with them by position, so a bag with its legs in another order
     is another contract, with its own market data."""
-    bag = data.draw(contracts().filter(lambda c: c.secType == "BAG"))
+    bag = data.draw(contracts(["BAG"]))
     reordered = dataclasses.replace(
         bag, comboLegs=list(data.draw(st.permutations(bag.comboLegs)))
     )

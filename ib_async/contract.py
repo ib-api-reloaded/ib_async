@@ -114,34 +114,12 @@ class Contract:
     def create(**kwargs: Unpack[_CreateKwargs]) -> Contract:
         """
         Create and a return a specialized contract based on the given secType,
-        or a general Contract if secType is not given.
+        or a general Contract with that secType when no class has it (such
+        as IOPT, NEWS or EVENT) or secType is not given.
         """
-        secType = kwargs.get("secType", "")
-        cls = {
-            "": Contract,
-            "STK": Stock,
-            "OPT": Option,
-            "FUT": Future,
-            "CONTFUT": ContFuture,
-            "CASH": Forex,
-            "IND": Index,
-            "CFD": CFD,
-            "BOND": Bond,
-            "CMDTY": Commodity,
-            "FOP": FuturesOption,
-            "FUND": MutualFund,
-            "WAR": Warrant,
-            "IOPT": Warrant,
-            "BAG": Bag,
-            "CRYPTO": Crypto,
-            "NEWS": Contract,
-            "EVENT": Contract,
-            "EC": Contract,  # Event Contracts (binary yes/no results)
-        }.get(secType, Contract)
-
+        cls = _CLASS_BY_SEC_TYPE.get(kwargs.get("secType", ""), Contract)
         if cls is not Contract:
             kwargs.pop("secType", "")
-
         return cls(**kwargs)
 
     @staticmethod
@@ -590,6 +568,27 @@ class Crypto(Contract):
             currency=currency,
             **kwargs,
         )
+
+
+# The class Contract.create makes for a secType: each sets that secType
+# itself. A secType without a class here stays a Contract with that
+# secType, so a contract IBKR sends keeps the type IBKR gave it.
+_CLASS_BY_SEC_TYPE: dict[str, type[Contract]] = {
+    "STK": Stock,
+    "OPT": Option,
+    "FUT": Future,
+    "CONTFUT": ContFuture,
+    "CASH": Forex,
+    "IND": Index,
+    "CFD": CFD,
+    "BOND": Bond,
+    "CMDTY": Commodity,
+    "FOP": FuturesOption,
+    "FUND": MutualFund,
+    "WAR": Warrant,
+    "BAG": Bag,
+    "CRYPTO": Crypto,
+}
 
 
 class TagValue(NamedTuple):
