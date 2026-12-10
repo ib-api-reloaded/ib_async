@@ -338,6 +338,7 @@ def decimalOrInfinity(value: Decimal | float | str | None) -> Decimal | None:
 _COMPLETED_STATUS_TEXT: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"Filled Size: \d[\d,]*(?:\.\d+)?"), "Filled"),
     (re.compile(r"Cancelled by .+", re.DOTALL), "Cancelled"),
+    (re.compile(r"Expired \(\d+\)"), "Cancelled"),
 )
 
 
@@ -442,7 +443,8 @@ class OrderStatus:
 
         Accepts a plain ``DoneStates`` name as-is and maps the descriptive
         text TWS 10.51 sends (``"Filled Size: 10"``, ``"Cancelled by
-        Trader"``, ``"Cancelled by System:\\n..."``) to the status it
+        Trader"``, ``"Cancelled by System:\\n..."``, ``"Expired (5)"`` for an
+        order that reached its GTD/DAY expiry) to the status it
         names. Returns None for anything else, including the empty string.
         """
         if status in OrderStatus.DoneStates:

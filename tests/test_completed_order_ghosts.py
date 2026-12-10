@@ -112,6 +112,7 @@ TWS_1051_PHRASINGS = [
         "Cancelled by System:\nCancel parent on new cancelling order",
         OrderStatus.Cancelled,
     ),
+    ("Expired (5)", OrderStatus.Cancelled),
 ]
 
 
@@ -127,7 +128,14 @@ def test_terminal_from_completed_keeps_plain_done_states(status):
 
 @pytest.mark.parametrize(
     "text",
-    ["", "Submitted", "SomeNewBrokerStatus", "Filled Size:", "Cancelled by "],
+    [
+        "",
+        "Submitted",
+        "SomeNewBrokerStatus",
+        "Filled Size:",
+        "Cancelled by ",
+        "Expired",
+    ],
 )
 def test_terminal_from_completed_rejects_everything_else(text):
     assert OrderStatus.terminalFromCompleted(text) is None
