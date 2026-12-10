@@ -89,6 +89,11 @@ Version 3.2.0 (Unreleased)
   ``Warrant`` with ``secType`` ``WAR``, the type of a standard warrant.
   It now keeps ``IOPT``. ``Contract.create`` keeps every secType it is
   given; ``Warrant`` is still ``WAR``.
+* An order that reached its GTD or DAY expiry, which the completed-orders
+  replay reports as ``Expired (N)``, is Cancelled. It was classified
+  Inactive with a "non-terminal status" warning on every connect, and an
+  order the session already held as Cancelled was rewritten to Inactive.
+  (:issue:`273`, thanks to @mbouzekri)
 
 **Internal**
 

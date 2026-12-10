@@ -334,10 +334,13 @@ def decimalOrInfinity(value: OrderValue) -> Decimal | None:
 # in ``OrderState.completedStatus`` rather than the status names IBKR
 # documents for that field. Each pattern maps one observed phrasing to
 # the terminal status it means; text matching none stays unrecognised so
-# the caller's fallback decides instead of a guess.
+# the caller's fallback decides instead of a guess. An order that reached
+# its GTD or DAY expiry reads "Expired (N)" (#273); IBKR cancels an
+# unfilled order at its expiry, so it is Cancelled.
 _COMPLETED_STATUS_TEXT: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"Filled Size: \d[\d,]*(?:\.\d+)?"), "Filled"),
     (re.compile(r"Cancelled by .+", re.DOTALL), "Cancelled"),
+    (re.compile(r"Expired \(\d+\)"), "Cancelled"),
 )
 
 
@@ -442,7 +445,8 @@ class OrderStatus:
 
         Accepts a plain ``DoneStates`` name as-is and maps the descriptive
         text TWS 10.51 sends (``"Filled Size: 10"``, ``"Cancelled by
-        Trader"``, ``"Cancelled by System:\\n..."``) to the status it
+        Trader"``, ``"Cancelled by System:\\n..."``, ``"Expired (5)"`` for
+        an order that reached its GTD or DAY expiry) to the status it
         names. Returns None for anything else, including the empty string.
         """
         if status in OrderStatus.DoneStates:

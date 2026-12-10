@@ -112,6 +112,8 @@ TWS_1051_PHRASINGS = [
         "Cancelled by System:\nCancel parent on new cancelling order",
         OrderStatus.Cancelled,
     ),
+    # An order that reached its GTD or DAY expiry (#273).
+    ("Expired (5)", OrderStatus.Cancelled),
 ]
 
 
@@ -129,7 +131,15 @@ def test_terminal_from_completed_keeps_plain_done_states(status: str) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["", "Submitted", "SomeNewBrokerStatus", "Filled Size:", "Cancelled by "],
+    [
+        "",
+        "Submitted",
+        "SomeNewBrokerStatus",
+        "Filled Size:",
+        "Cancelled by ",
+        "Expired",
+        "Expired ()",
+    ],
 )
 def test_terminal_from_completed_rejects_everything_else(text: str) -> None:
     assert OrderStatus.terminalFromCompleted(text) is None
@@ -169,3 +179,30 @@ def test_tws_1051_text_terminalizes_an_existing_live_trade_correctly() -> None:
 
     assert live.orderStatus.status == OrderStatus.Filled
     assert live not in ib.openTrades()
+
+
+def test_an_expired_order_stays_cancelled_after_the_completed_replay(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An order whose live status is already Cancelled keeps Cancelled
+    when reqCompletedOrders replays it as "Expired (N)"; it is not
+    rewritten to the Inactive fallback."""
+    ib = ibi.IB()
+    contract = ibi.Stock("ABC", "SMART", "USD")
+    contract.conId = 173
+    order = Order(orderId=9073, permId=73, clientId=169, tif="GTD")
+    ib.wrapper.requests.openOrders.open(SingletonKey("openOrders"))
+    ib.wrapper.openOrder(9073, contract, order, OrderState(status="Submitted"))
+    ib.wrapper.openOrderEnd()
+    live = ib.wrapper.permId2Trade[73]
+    ib.wrapper.orderStatus(9073, "Cancelled", None, None, None, 73, 0, None, 169, "")
+    assert live.orderStatus.status == OrderStatus.Cancelled
+
+    ib.wrapper.requests.completedOrders.open(SingletonKey("completedOrders"))
+    ib.wrapper.completedOrder(
+        contract, order, OrderState(status="", completedStatus="Expired (5)")
+    )
+    ib.wrapper.completedOrdersEnd()
+
+    assert live.orderStatus.status == OrderStatus.Cancelled
+    assert "reported non-terminal status" not in caplog.text
