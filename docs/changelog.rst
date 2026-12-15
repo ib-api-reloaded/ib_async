@@ -94,6 +94,14 @@ Version 3.2.0 (Unreleased)
   Inactive with a "non-terminal status" warning on every connect, and an
   order the session already held as Cancelled was rewritten to Inactive.
   (:issue:`273`, thanks to @mbouzekri)
+* The README, the upgrade guide, the docstrings and the connect error
+  named TWS / IB Gateway 10.51 as the minimum and 10.53 for the newest
+  features. Those are IBKR's API release numbers, not TWS builds: what
+  ib_async needs is API server version 226, and IBKR's minimum TWS /
+  IB Gateway from December 15, 2026, 10.50.1 on the stable channel,
+  already speaks 228. They now name server versions, and the minimum
+  build as IBKR's notice gives it. Nothing changes at run time.
+  (:issue:`277`, thanks to @KonvexInvestment)
 
 **Internal**
 

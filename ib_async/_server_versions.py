@@ -178,15 +178,18 @@ MIN_SERVER_VER_ODD_LOT_BID_ASK_QUOTES: Final = 225
 # IBKR switched gate naming from MIN_SERVER_VER_* to UNIFIED_VERSION_*
 # here; the name keeps IBKR's spelling so the two stay greppable.
 UNIFIED_VERSION_COND_ORDER_WITH_OVERNIGHT_PARAM: Final = 226
-# TWS / IB Gateway 10.53: tick types 112 and 113 (generic tick 760).
+# TWS API 10.53: tick types 112 and 113 (generic tick 760).
 UNIFIED_VERSION_COMBO_IMPLIED_BID_ASK: Final = 227
-# TWS / IB Gateway 10.53: Order.includeEarly and conditionsIncludeEarly.
+# TWS API 10.53: Order.includeEarly and conditionsIncludeEarly.
 UNIFIED_VERSION_EARLY_SESSION: Final = 228
 
 # --- Client-side handshake bounds
-# The oldest server version this client accepts: TWS / IB Gateway 10.51,
-# the minimum IBKR accepts connections from. Every message has a protobuf
-# form there, so the client sends and reads protobuf only.
+# Server versions number IBKR's API protocol, not TWS / IB Gateway builds:
+# TWS 10.50.1, the minimum IBKR accepts from December 15, 2026, already
+# answers 228.
+# The oldest server version this client accepts, that of TWS API 10.51.
+# Every message has a protobuf form there, so the client sends and reads
+# protobuf only.
 MIN_CLIENT_VER: Final = UNIFIED_VERSION_COND_ORDER_WITH_OVERNIGHT_PARAM
 # The newest server version this client speaks, that of TWS API 10.53.
 # TWS answers with the lower of its own and this, so a field added

@@ -1238,7 +1238,7 @@ def createOrderState(proto: OrderState_pb2.OrderState) -> OrderState:
         state.completedTime = proto.completedTime
     if proto.HasField("completedStatus"):
         state.completedStatus = proto.completedStatus
-    # The order's working state, from TWS / IB Gateway 10.53.
+    # The order's working state, added in TWS API 10.53.
     if proto.HasField("averagePrice"):
         state.averagePrice = safe_decimal(proto.averagePrice)
     if proto.HasField("submittedQuantity"):

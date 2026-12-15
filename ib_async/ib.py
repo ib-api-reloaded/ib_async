@@ -1395,8 +1395,8 @@ class IB(Generic[EmptyT]):
 
         Raises:
             ValueError: ``includeEarly`` or ``conditionsIncludeEarly`` is
-                set and TWS / IB Gateway is older than 10.53, which has no
-                field for them. Nothing is sent.
+                set and the server version is older than 228, which has
+                no field for them. Nothing is sent.
         """
         orderId = order.orderId or self.client.getReqId()
         self.client.placeOrder(orderId, contract, order)
@@ -2169,8 +2169,8 @@ class IB(Generic[EmptyT]):
                        ``volumeRate10Min`` (the volume traded in the last
                        3, 5 and 10 minutes)
                 760    ``comboImpliedBid``, ``comboImpliedAsk`` (for a
-                       combo, implied from its legs; TWS / IB Gateway
-                       10.53 and later)
+                       combo, implied from its legs; server version 227
+                       and later)
                 =====  ================================================
 
             snapshot: If True then request a one-time snapshot, otherwise

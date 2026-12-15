@@ -1,8 +1,9 @@
 """The version range ``connectAsync`` actually puts on the wire.
 
 TWS negotiates ``min(server max, client max)`` from the ``v{Min}..{Max}``
-banner, and IBKR has announced TWS API 10.51 (server version 226) as
-the minimum it will accept. The client offers up to 228, TWS API 10.53.
+banner. The client accepts server version 226 (TWS API 10.51) and
+later, which every TWS / IB Gateway IBKR accepts from December 15, 2026
+speaks, and offers up to 228 (TWS API 10.53).
 Other tests rebuild the banner format by
 hand; these capture the bytes the real connect path sends, so a cap
 that drifts from the protocol IBKR publishes shows up here.

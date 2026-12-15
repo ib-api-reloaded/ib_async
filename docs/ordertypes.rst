@@ -985,7 +985,7 @@ Overnight session
 
 Lets the order fill during the extended trading hours and the overnight session.
 
-IBKR marks includeOvernight deprecated in TWS API 10.53, in favor of includeEarly (Early pre-session). TWS / IB Gateway older than 10.53 takes only includeOvernight.
+IBKR marks includeOvernight deprecated in TWS API 10.53, in favor of includeEarly (Early pre-session). A server older than version 228 takes only includeOvernight.
 
 .. code-block:: python
 
@@ -1000,7 +1000,7 @@ Early pre-session
 
 Lets the order fill during the extended trading hours and the early pre-session.
 
-Needs TWS / IB Gateway 10.53 or later; placeOrder raises ValueError on an older one, which has no field for it.
+Needs server version 228 (TWS API 10.53) or later; placeOrder raises ValueError on an older one, which has no field for it.
 
 .. code-block:: python
 

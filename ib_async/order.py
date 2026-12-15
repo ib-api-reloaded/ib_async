@@ -148,7 +148,7 @@ class Order:
     # marks it deprecated in 10.53, in favor of conditionsIncludeEarly.
     conditionsIncludeOvernight: bool = False
     # Let conditions also evaluate during the early pre-session. Needs
-    # TWS / IB Gateway 10.53 (server version 228).
+    # Server version 228 (TWS API 10.53).
     conditionsIncludeEarly: bool = False
     extOperator: str = ""
     # Attached-order (stop-loss / profit-take) cross-references. The wire
@@ -194,7 +194,7 @@ class Order:
     # IBKR marks it deprecated in 10.53, in favor of includeEarly.
     includeOvernight: bool = False
     # Fill during the extended trading hours and the early pre-session.
-    # Needs TWS / IB Gateway 10.53 (server version 228).
+    # Needs server version 228 (TWS API 10.53).
     includeEarly: bool = False
     # ``manualOrderIndicator`` pairs with ``extOperator`` for CME-tagged
     # placements. ``None`` means unset; the wire encoder skips the
@@ -330,7 +330,7 @@ def decimalOrInfinity(value: OrderValue) -> Decimal | None:
     return finiteDecimal(value)
 
 
-# TWS API 10.51 reports a completed order's outcome as descriptive text
+# TWS reports a completed order's outcome as descriptive text
 # in ``OrderState.completedStatus`` rather than the status names IBKR
 # documents for that field. Each pattern maps one observed phrasing to
 # the terminal status it means; text matching none stays unrecognised so
@@ -444,7 +444,7 @@ class OrderStatus:
         """The terminal status a completed-order replay reports, or None.
 
         Accepts a plain ``DoneStates`` name as-is and maps the descriptive
-        text TWS 10.51 sends (``"Filled Size: 10"``, ``"Cancelled by
+        text TWS sends (``"Filled Size: 10"``, ``"Cancelled by
         Trader"``, ``"Cancelled by System:\\n..."``, ``"Expired (5)"`` for
         an order that reached its GTD or DAY expiry) to the status it
         names. Returns None for anything else, including the empty string.
@@ -529,7 +529,8 @@ class OrderState:
     orderAllocations: list[OrderAllocation] = field(default_factory=list)
     completedTime: str = ""
     completedStatus: str = ""
-    # The order's working state, sent by TWS / IB Gateway 10.53 and later.
+    # The order's working state, added in TWS API 10.53; read when TWS
+    # sends it.
     # IBKR's schema describes each in a few words and no more.
     averagePrice: Decimal | None = None  # the average fill price
     submittedQuantity: Decimal | None = None  # the quantity submitted

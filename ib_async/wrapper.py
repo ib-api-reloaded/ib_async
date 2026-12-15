@@ -150,7 +150,7 @@ PRICE_TICK_MAP: Final[TickDict] = {
     105: "oddLotBid",
     106: "oddLotAsk",
     # A combo's bid and ask implied from its legs (generic tick 760),
-    # from TWS / IB Gateway 10.53 (server version 227).
+    # from server version 227 (TWS API 10.53).
     112: "comboImpliedBid",
     113: "comboImpliedAsk",
 }

@@ -4,26 +4,33 @@
 
 ## Versions and branches
 
-In December 2026, IBKR will require TWS / IB Gateway 10.51 or later for
-API connections. ib_async 3.x, on the `main` branch, is the version built
-for that, and the only supported version. ib_async 2.2.0, on the
+From December 15, 2026, IBKR requires TWS / IB Gateway 10.50.1 or later
+(its login notice to users), and those builds speak IBKR's protobuf API,
+server version 226 and later. ib_async 3.x, on the `main` branch, is the
+version built for that, and the only supported version. ib_async 2.2.0, on the
 `legacy-2.x` branch, is the last 2.x release; that branch gets no further
 changes. All performance, feature and usability work goes into 3.x.
 
-|                     | 2.2.0 (`legacy-2.x`, tag `v2.2.0`) | 3.x (`main`)                                               |
-| ------------------- | ---------------------------------- | ---------------------------------------------------------- |
-| Released            | 2026-12-02                         | 3.0.0 on 2026-12-02, 3.1.0 on 2026-12-07                   |
-| Wire protocol       | IBKR's text protocol               | IBKR's protobuf protocol                                   |
-| API server version  | Up to 178                          | 226 to 228 (TWS / IB Gateway 10.51 or later; 228 is 10.53) |
-| Python              | 3.11+                              | 3.11 to 3.15, PyPy 3.11 and 3.12                           |
-| After December 2026 | Legacy, unsupported                | Supported                                                  |
+|                     | 2.2.0 (`legacy-2.x`, tag `v2.2.0`) | 3.x (`main`)                             |
+| ------------------- | ---------------------------------- | ---------------------------------------- |
+| Released            | 2026-12-02                         | 3.0.0 on 2026-12-02, 3.1.0 on 2026-12-07 |
+| Wire protocol       | IBKR's text protocol               | IBKR's protobuf protocol                 |
+| API server version  | Up to 178                          | 226 to 228                               |
+| Python              | 3.11+                              | 3.11 to 3.15, PyPy 3.11 and 3.12         |
+| After December 2026 | Legacy, unsupported                | Supported                                |
 
 Three version numbers are involved, and they are often confused:
 
-- **Your TWS / IB Gateway version**, such as 10.51. IBKR sets the minimum.
+- **Your TWS / IB Gateway version**, such as 10.50.1 or 10.51.1, shown in
+  Help > About. IBKR sets the minimum, and the stable and latest
+  channels both qualify.
 - **The API server version**, such as 178, 226 or 228. The client and the
   gateway agree on it when they connect: the highest version both
-  support. ib_async logs it on connect.
+  support. ib_async logs it on connect, and needs 226 or later. It is
+  not the same number as the TWS version: TWS 10.50.1 already speaks
+  server version 228. IBKR's API releases are numbered apart from the
+  TWS builds: TWS API 10.51 speaks up to 226, and TWS API 10.53 speaks
+  up to 228.
 - **The ib_async version**, such as 2.2.0 or 3.1.0. It decides the
   highest API server version the client can use.
 

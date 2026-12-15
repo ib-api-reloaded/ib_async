@@ -1,4 +1,4 @@
-"""What TWS / IB Gateway 10.53 added: server version 227's combo implied
+"""What TWS API 10.53 added: server version 227's combo implied
 bid and ask ticks, server version 228's early pre-session order fields,
 and the order's working state on OrderState."""
 

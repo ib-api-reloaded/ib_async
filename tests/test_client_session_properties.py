@@ -252,8 +252,8 @@ def test_server_too_old_fails_connect() -> None:
     error = task.exception()
     assert isinstance(error, ConnectionError)
     assert str(error) == (
-        "TWS / IB Gateway server version 225 is older than 226 (TWS API 10.51), "
-        "the oldest ib_async supports"
+        "TWS / IB Gateway server version 225 is older than 226, the oldest "
+        "ib_async supports; IBKR's minimum TWS / IB Gateway speaks it"
     )
     assert session.conn.closed >= 1
 

@@ -194,7 +194,8 @@ class Ticker(Generic[EmptyT]):
     oddLotBidExch: str = ""
     oddLotAskExch: str = ""
     # A combo's bid and ask implied from its legs (TickType 112 and 113),
-    # with generic tick 760 on a combo, from TWS / IB Gateway 10.53.
+    # with generic tick 760 on a combo, from server version 227 (TWS API
+    # 10.53).
     comboImpliedBid: float | EmptyT | None = None
     comboImpliedAsk: float | EmptyT | None = None
     dividends: Dividends | None = None

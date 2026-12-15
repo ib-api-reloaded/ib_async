@@ -106,9 +106,10 @@ class Client(Generic[EmptyT]):
     RequestsInterval = 1
 
     # The handshake at ``connectAsync`` sends ``v{Min}..{Max}`` and the
-    # server picks min(server max, our max). ``MinClientVersion`` is TWS /
-    # IB Gateway 10.51 (server 226), the oldest IBKR accepts; a server
-    # older than that is refused at the handshake. ``MaxClientVersion`` is
+    # server picks min(server max, our max). ``MinClientVersion`` is server
+    # version 226 (TWS API 10.51), which every TWS / IB Gateway IBKR
+    # accepts speaks; a server older than that is refused at the
+    # handshake. ``MaxClientVersion`` is
     # the newest server version this client knows; bumping it must come
     # with the fields of every gate in between (see
     # ``ib_async/_server_versions.py``).
@@ -459,8 +460,9 @@ class Client(Generic[EmptyT]):
                 if self._serverVersion < self.MinClientVersion:
                     self._onSocketDisconnected(
                         f"TWS / IB Gateway server version {self._serverVersion} "
-                        f"is older than {self.MinClientVersion} (TWS API 10.51), "
-                        "the oldest ib_async supports"
+                        f"is older than {self.MinClientVersion}, the oldest "
+                        "ib_async supports; IBKR's minimum TWS / IB Gateway "
+                        "speaks it"
                     )
                     return
                 self.connState = Client.CONNECTED
@@ -616,8 +618,8 @@ class Client(Generic[EmptyT]):
             if early:
                 raise ValueError(
                     f"server version {self._serverVersion} has no field for "
-                    f"{' and '.join(early)}; TWS / IB Gateway 10.53 (server "
-                    f"version {UNIFIED_VERSION_EARLY_SESSION}) has"
+                    f"{' and '.join(early)}; server version "
+                    f"{UNIFIED_VERSION_EARLY_SESSION} has"
                 )
 
         self._request(
@@ -739,7 +741,8 @@ class Client(Generic[EmptyT]):
         # request here rather than send one no server answers.
         if int(faData) == 2:
             raise ValueError(
-                "FA profiles (faDataType 2) are not supported by TWS / IB Gateway 10.51"
+                "FA profiles (faDataType 2) are not supported from server "
+                "version 177, and ib_async needs 226 or later"
             )
         self._request(_M.REQ_FA, _converters.accounts.createFARequestProto(faData))
 
