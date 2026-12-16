@@ -15,6 +15,7 @@ import pytest
 import ib_async as ibi
 from ib_async import OrderStatus, Trade
 from ib_async.util import getLoop
+from ib_async.wrapper import ORDER_CHANGE_REFUSAL_CODES
 from tests._sim import CONTRACT, PlacedOrder, SimulatedTws
 
 # Each ends an order that was not modified after TWS acknowledged it.
@@ -245,3 +246,24 @@ def test_refused_modification_can_be_sent_again() -> None:
     scenario.assertStillWorking()
     scenario.tws.acknowledge(scenario.placed)
     assert scenario.trade.orderStatus.status == OrderStatus.Submitted
+
+
+# Refuse any request, a change to an accepted order among them.
+REFUSED_REQUESTS = [110, 321]
+
+# Warnings by which TWS refuses a modification.
+REFUSED_MODIFICATIONS = [105, 329, 2102]
+
+
+def test_order_change_refusal_codes_are_exactly_the_documented_codes() -> None:
+    documented = ENDS_UNMODIFIED_ORDER + REFUSED_REQUESTS + REFUSED_MODIFICATIONS
+    assert frozenset(documented) == ORDER_CHANGE_REFUSAL_CODES
+
+
+@pytest.mark.parametrize("code", sorted(ORDER_CHANGE_REFUSAL_CODES))
+def test_every_order_change_refusal_leaves_the_order_working(code: int) -> None:
+    """What the public set promises, checked against what the wrapper does."""
+    scenario = Scenario()
+    scenario.modify()
+    scenario.tws.refuseModification(scenario.placed, code)
+    scenario.assertStillWorking()

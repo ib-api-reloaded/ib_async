@@ -57,6 +57,11 @@ Version 3.2.0 (Unreleased)
   before and a type checker catches a misspelled member. The enums are
   also exported from ``ib_async``; ``MarketDataType`` is the same class as
   before.
+* ``ib_async.wrapper.ORDER_CHANGE_REFUSAL_CODES`` names the error codes
+  that refuse the latest change to an order TWS has accepted. The order
+  keeps working on the terms it had before that change, so an application
+  that tracks the terms it sent can go back to them when ``errorEvent``
+  reports one of these codes for the order.
 * Every function, method and parameter of ib_async is annotated, without
   ``Any``, so a type checker sees what each takes and returns. Code that
   passes a value outside a parameter's type, such as a ``Decimal``

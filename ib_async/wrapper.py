@@ -491,6 +491,22 @@ _REFUSED_CANCEL_CODES: Final[frozenset[int]] = frozenset({136, 137, 161, 10148})
 #         name.
 _REFUSED_REQUEST_CODES: Final[frozenset[int]] = frozenset({110, 321})
 
+# Warnings whose text says a modification was refused. TWS sends them only
+# for a modification, so they never end an order.
+#   105   Order being modified does not match the original order.
+#   329   Order modify failed. Cannot change to the new order type.
+#   2102  Unable to modify this order as it is still being processed.
+_REFUSED_MODIFICATION_CODES: Final[frozenset[int]] = frozenset({105, 329, 2102})
+
+#: Error codes that refuse the latest change to an order TWS has accepted.
+#: The order keeps working on the terms it had before that change, so an
+#: application that tracks the terms it sent goes back to those. A code that
+#: refuses only a cancel (136, 137, 161, 10148) is not here: it changes no
+#: terms.
+ORDER_CHANGE_REFUSAL_CODES: Final[frozenset[int]] = (
+    _ENDS_UNMODIFIED_ORDER_CODES | _REFUSED_REQUEST_CODES | _REFUSED_MODIFICATION_CODES
+)
+
 
 def _accepted(trade: Trade) -> bool:
     """Whether TWS has accepted the order: it has sent the order back
