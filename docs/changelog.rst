@@ -130,6 +130,8 @@ Version 3.2.0 (Unreleased)
   marimo notebooks are exempt, since marimo owns each cell's signature.
   ``make typecheck`` runs mypy over the tests as well as the library,
   and ``make examples-check`` type-checks the GUI examples too.
+* The build pins TWS API 10.54.01. Its message definitions and server
+  version (228) are those of 10.53.01, so nothing changes at run time.
 * The TWS API pin's checksum (``proto_sha256``) covers the ``.proto``
   files instead of the archive that carries them. IBKR publishes the TWS
   API at a URL without a version and replaces the file with each release,

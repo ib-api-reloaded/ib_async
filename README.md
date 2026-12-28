@@ -170,7 +170,7 @@ versions IBKR currently publishes, and `make twsapi-bump V=<version>`
 re-pins after checking the new archive carries the `.proto` schemas
 the build needs. From 10.53 IBKR publishes only installers, so pass
 the Linux installer's URL:
-`make twsapi-bump V=1053.01 FROM=https://download2.interactivebrokers.com/installers/tws-api/latest/tws-api-latest-linux-x64.sh`.
+`make twsapi-bump V=1054.01 FROM=https://download2.interactivebrokers.com/installers/tws-api/latest/tws-api-latest-linux-x64.sh`.
 The installer is read, never run. That URL has no version in it: IBKR
 replaces the file with each release. The pinned SHA256 covers the
 `.proto` schemas, so a release that keeps them still builds, and one that

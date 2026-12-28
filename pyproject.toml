@@ -106,7 +106,7 @@ examples = [
 # builds. ``make twsapi-status`` lists the versions IBKR still serves.
 # The IBKR URL convention drops the first dot of ``API_Version``, so
 # 10.51.01 → 1051.01.
-version = "1053.01"
+version = "1054.01"
 proto_sha256 = "04f38db39005f99b3be3f1c644fe6c29427353d4312f4773f9b6a0190ca942bc"
 archive_url = "https://download2.interactivebrokers.com/installers/tws-api/latest/tws-api-latest-linux-x64.sh"
 
