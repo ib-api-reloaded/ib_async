@@ -209,15 +209,18 @@ make build
 
 ## Upload Package (if maintaining)
 
-`make publish` runs the full release pipeline (protos, lint, parity
-audit, tests, build, clean-venv smoke install) and only then uploads:
+`make publish` runs the full release pipeline (protos, lint, tests,
+build, clean-environment smoke install), waits for CI on the commit, and
+only then uploads and pushes the release tag, which publishes the
+documentation. `make publish-dry-run` does everything local and prints the
+remaining steps:
 
 ```
+make publish-dry-run
 make publish
 ```
 
-`uv publish` reads the token from `UV_PUBLISH_TOKEN` (or
-`--token your-api-token`).
+The upload token comes from the macOS Keychain or `UV_PUBLISH_TOKEN`.
 
 ## Setup Interactive Brokers
 

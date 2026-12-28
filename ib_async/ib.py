@@ -1202,9 +1202,9 @@ class IB(Generic[EmptyT]):
 
         For code that handles raw wrapper callbacks, which carry only a
         reqId, and for matching TWS's API log. Orders share the id space:
-        :meth:`tradeForOrderId` answers for an order. A stream sent again under a
-        new reqId (after a bust event) is found under the new one, so look
-        it up rather than keeping the reqId. An error that ends a stream
+        :meth:`tradeForOrderId` answers for an order. A stream requested again
+        under a new reqId (after a bust event or notice 1101) is found under
+        the new one, so look it up rather than keeping the reqId. An error that ends a stream
         removes it before ``errorEvent`` fires: ``streamErrorEvent`` carries
         the stream instead."""
         sub = self.wrapper.subscriptions.get_sub(reqId)

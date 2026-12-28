@@ -20,8 +20,8 @@ type::
             ...
 
 A Stream is a read-only view built from ib_async's own record of the
-request, as the stream was when it was built: a stream sent again under a
-new reqId (after a bust event) is a new Stream. Streams are equal when
+request, as the stream was when it was built: a stream requested again under
+a new reqId (after a bust event or notice 1101) is a new Stream. Streams are equal when
 they are the same type with the same reqId and request fields (a tick
 type, a PnL's account and model code). Neither the contract nor the
 objects they fill (Ticker, bars, scan data, PnL) are compared, and the
