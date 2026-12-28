@@ -171,9 +171,12 @@ re-pins after checking the new archive carries the `.proto` schemas
 the build needs. From 10.53 IBKR publishes only installers, so pass
 the Linux installer's URL:
 `make twsapi-bump V=1053.01 FROM=https://download2.interactivebrokers.com/installers/tws-api/latest/tws-api-latest-linux-x64.sh`.
-The installer is read, never run. To keep building a pruned pin, point
-`IB_TWSAPI_ARCHIVE` at a copy of its archive; the pinned SHA256 still
-applies.
+The installer is read, never run. That URL has no version in it: IBKR
+replaces the file with each release. The pinned SHA256 covers the
+`.proto` schemas, so a release that keeps them still builds, and one that
+changes them is refused until it is reviewed and pinned. To keep building
+a pin IBKR no longer serves, point `IB_TWSAPI_ARCHIVE` at a copy of its
+archive; the SHA256 still applies.
 
 `make twsapi-unpack FROM=<zip or installer> DEST=<dir>` writes the whole
 TWS API archive to a directory.

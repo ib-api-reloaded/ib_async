@@ -98,13 +98,16 @@ examples = [
 #
 # To bump: ``make twsapi-bump V=<version> [FROM=<zip or installer>]``
 # fetches and checks the archive, then rewrites the keys below; follow
-# with ``make protos`` + tests. ``archive_url`` is present only when the
-# archive is not IBKR's per-version zip, such as the Linux installer
-# IBKR publishes from 10.53. ``make twsapi-status`` lists the versions
-# IBKR still serves. The IBKR URL convention drops the first dot of
-# ``API_Version``, so 10.51.01 → 1051.01.
+# with ``make protos`` + tests. ``proto_sha256`` covers the archive's
+# ``.proto`` files, the only part a build uses. ``archive_url`` is
+# present only when the archive is not IBKR's per-version zip, such as
+# the Linux installer IBKR publishes from 10.53. IBKR replaces the file
+# at that URL with each release; one with the same definitions still
+# builds. ``make twsapi-status`` lists the versions IBKR still serves.
+# The IBKR URL convention drops the first dot of ``API_Version``, so
+# 10.51.01 → 1051.01.
 version = "1053.01"
-archive_sha256 = "900d44ca088b4d80deb9003bd5cc481e54d543d819201095563e741065aeb3bb"
+proto_sha256 = "04f38db39005f99b3be3f1c644fe6c29427353d4312f4773f9b6a0190ca942bc"
 archive_url = "https://download2.interactivebrokers.com/installers/tws-api/latest/tws-api-latest-linux-x64.sh"
 
 [tool.mypy]

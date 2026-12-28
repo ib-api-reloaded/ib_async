@@ -1,12 +1,12 @@
 """Generate Python protobuf bindings from IBKR's official .proto schemas.
 
-The IBKR TWS API archive is fetched from ``interactivebrokers.github.io``
-on first run (version + SHA256 pinned in ``pyproject.toml``
+The IBKR TWS API archive is fetched on first run (URL, version and the
+schemas' SHA256 are pinned in ``pyproject.toml``
 ``[tool.ib_async.twsapi]``) and cached under
 ``~/.cache/ib_async/twsapi-{version}/``. Subsequent runs reuse the
-cache. The same script powers local dev, CI, and the release
-pipeline so all three fetch identical bytes. Only the ``.proto``
-schemas and the version marker are extracted.
+cache while its schemas match the pin. The same script powers local dev,
+CI, and the release pipeline so all three compile identical schemas. Only
+the ``.proto`` schemas and the version marker are extracted.
 
 Override the cached source by setting ``IB_PROTO_SOURCE`` to a
 directory of ``.proto`` files — useful when iterating against a
@@ -81,22 +81,18 @@ def _ensure_source(meta: TwsapiMeta) -> Path:
 
 
 def _cache_is_valid(meta: TwsapiMeta) -> bool:
-    if not meta.proto_dir.is_dir() or not any(meta.proto_dir.glob("*.proto")):
-        return False
-    if not meta.version_file.is_file():
-        return False
-    raw = meta.version_file.read_text(encoding="utf-8").strip()
-    return archive.marker_matches(raw, meta.dotted_version)
+    return archive.digest(archive.extracted(meta.proto_dir)) == meta.proto_sha256
 
 
 def _fetch_and_extract(meta: TwsapiMeta) -> None:
     # ``IB_TWSAPI_ARCHIVE`` points at a mirror or local copy of the
     # pinned archive for when IBKR has pruned it. The SHA256 pin still
-    # applies, so an override can't swap in different bytes.
+    # applies, so an override can't swap in different schemas.
     source = os.environ.get(archive.ARCHIVE_ENV) or meta.archive_url
     print(f"fetching {source}")
     try:
         data = archive.read(source)
+        actual = archive.digest(archive.definitions(data))
     except archive.ArchiveUnavailable as exc:
         sys.exit(
             f"cannot fetch TWS API {meta.version}: {exc}\n"
@@ -106,15 +102,15 @@ def _fetch_and_extract(meta: TwsapiMeta) -> None:
             f"  path or URL holding a copy of the pinned archive."
         )
 
-    actual = archive.sha256(data)
-    if actual != meta.archive_sha256:
+    if actual != meta.proto_sha256:
         sys.exit(
-            f"SHA256 mismatch for {source}\n"
-            f"  expected: {meta.archive_sha256}\n"
+            f"SHA256 mismatch for the .proto files of {source}\n"
+            f"  expected: {meta.proto_sha256} (TWS API {meta.version})\n"
             f"  actual:   {actual}\n"
-            f"If IBKR republished the same version (rare), update\n"
-            f"pyproject.toml [tool.ib_async.twsapi].archive_sha256\n"
-            f"after manually verifying the new bytes."
+            f"IBKR has released a TWS API with other definitions there.\n"
+            f"`make twsapi-status` shows its version; re-pin with\n"
+            f"`make twsapi-bump V=<version> FROM={source}`\n"
+            f"and review what changed."
         )
 
     print(f"verified SHA256, extracting into {meta.cache_dir}")

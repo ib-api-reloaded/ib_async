@@ -38,7 +38,7 @@ name = "demo"
 [tool.ib_async.twsapi]
 # To bump: run make twsapi-bump.
 version = "1046.01"
-archive_sha256 = "old"
+proto_sha256 = "old"
 
 [tool.mypy]
 check_untyped_defs = true
@@ -115,7 +115,14 @@ INSTALLER_URL = (
 )
 
 
-def _installer(version: str = "1053.01") -> bytes:
+def _digest(data: bytes) -> str:
+    """The checksum a pin records for an archive or installer."""
+    archive = sys.modules["_twsapi_archive"]
+    digest: str = archive.digest(archive.definitions(data))
+    return digest
+
+
+def _installer(version: str = "1053.01", proto: bytes = b"message Order {}\n") -> bytes:
     """An install4j shell installer laid out as IBKR's Linux one: a script
     naming the data block's length, then the block: an index of .dat
     files, the files, and the installer's runtime. Its version marker
@@ -126,7 +133,7 @@ def _installer(version: str = "1053.01") -> bytes:
             {
                 "API_VersionNum.txt": f"API_Version={version}\n".encode(),
                 "source/": b"",
-                "source/proto/Order.proto": b"message Order {}\n",
+                "source/proto/Order.proto": proto,
                 "THIRD_PARTY_LICENSES\\": b"",
             }
         ),
@@ -286,17 +293,34 @@ def test_missing_local_archive_reads_as_unavailable(
         twsapi.archive.read(str(tmp_path / "absent.zip"))
 
 
+# -- checksum -----------------------------------------------------------------
+
+
+def test_checksum_covers_the_definitions_only(tooling: Tooling) -> None:
+    """A zip and an installer of different releases share a checksum when
+    their definitions are the same, and a changed definition changes it."""
+    assert _digest(_installer("1054.01")) == _digest(_archive("10.51.01"))
+    assert _digest(_installer(proto=b"message Order2 {}\n")) != _digest(_installer())
+
+
+def test_checksum_of_something_else_reads_as_unavailable(tooling: Tooling) -> None:
+    twsapi, _, _ = tooling
+
+    with pytest.raises(twsapi.archive.ArchiveUnavailable, match="not a TWS API"):
+        twsapi.archive.definitions(b"<html>404</html>")
+
+
 # -- pin rewrite --------------------------------------------------------------
 
 
 def test_save_rewrites_only_the_pin(tooling: Tooling) -> None:
     _, meta_module, pyproject = tooling
 
-    meta_module.save(meta_module.TwsapiMeta(version="1051.01", archive_sha256="new"))
+    meta_module.save(meta_module.TwsapiMeta(version="1051.01", proto_sha256="new"))
 
     assert pyproject.read_text(encoding="utf-8") == PYPROJECT_SNIPPET.replace(
         'version = "1046.01"', 'version = "1051.01"'
-    ).replace('archive_sha256 = "old"', 'archive_sha256 = "new"')
+    ).replace('proto_sha256 = "old"', 'proto_sha256 = "new"')
     assert meta_module.load().version == "1051.01"
 
 
@@ -313,7 +337,7 @@ def test_bump_pins_and_primes_the_cache(tooling: Tooling, tmp_path: Path) -> Non
 
     meta = meta_module.load()
     assert meta.version == "1051.01"
-    assert meta.archive_sha256 == twsapi.archive.sha256(data)
+    assert meta.proto_sha256 == _digest(data)
     assert meta.version_file.is_file()
     assert meta.proto_dir.is_dir()
 
@@ -344,10 +368,10 @@ def test_bump_from_an_installer_url_pins_the_url(
 
     meta = meta_module.load()
     assert meta.archive_url == INSTALLER_URL
-    assert meta.archive_sha256 == twsapi.archive.sha256(data)
+    assert meta.proto_sha256 == _digest(data)
     assert meta.proto_dir.is_dir()
-    sha = twsapi.archive.sha256(data)
-    assert f'archive_sha256 = "{sha}"\narchive_url = "{INSTALLER_URL}"\n' in (
+    sha = _digest(data)
+    assert f'proto_sha256 = "{sha}"\narchive_url = "{INSTALLER_URL}"\n' in (
         pyproject.read_text(encoding="utf-8")
     )
 
@@ -379,9 +403,7 @@ def test_bump_to_a_zip_drops_the_pinned_url(tooling: Tooling, tmp_path: Path) ->
     assert meta_module.load().url == ""
     assert pyproject.read_text(encoding="utf-8") == PYPROJECT_SNIPPET.replace(
         'version = "1046.01"', 'version = "1051.01"'
-    ).replace(
-        'archive_sha256 = "old"', f'archive_sha256 = "{twsapi.archive.sha256(data)}"'
-    )
+    ).replace('proto_sha256 = "old"', f'proto_sha256 = "{_digest(data)}"')
 
 
 # -- unpack -------------------------------------------------------------------
@@ -457,6 +479,42 @@ def test_status_check_fails_when_the_pinned_archive_is_gone(
     assert "Latest  1051.01" in out
 
 
+@pytest.mark.parametrize(
+    ("proto", "code", "says"),
+    [
+        (b"message Order {}\n", 0, "serves the .proto files of 1053.01"),
+        (b"message Order2 {}\n", 1, "serves other .proto files than 1053.01's"),
+    ],
+)
+def test_status_check_reads_what_the_pinned_url_serves(
+    tooling: Tooling,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    proto: bytes,
+    code: int,
+    says: str,
+) -> None:
+    """The URL still answers after IBKR replaces the file behind it, so
+    only its definitions tell whether a build would work."""
+    twsapi, meta_module, _ = tooling
+    meta_module.save(
+        meta_module.TwsapiMeta(
+            version="1053.01", proto_sha256=_digest(_installer()), url=INSTALLER_URL
+        )
+    )
+    served = _installer("1054.01", proto)
+    monkeypatch.setattr(twsapi.archive, "probe", lambda url: 200)
+    monkeypatch.setattr(twsapi.archive, "read", lambda source: served)
+    monkeypatch.setattr(
+        twsapi.archive, "fetch_published_versions", lambda: {"Latest": "1054.01"}
+    )
+
+    assert twsapi.main(["status", "--check"]) == code
+    out = capsys.readouterr().out
+    assert "The pinned URL now serves 1054.01" in out
+    assert says in out
+
+
 def test_status_without_check_only_reports(
     tooling: Tooling, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -481,9 +539,7 @@ def test_generate_protos_fetch_honours_the_archive_override(
     mirror = tmp_path / "mirror.zip"
     mirror.write_bytes(data)
     monkeypatch.setenv(twsapi.archive.ARCHIVE_ENV, str(mirror))
-    meta = meta_module.TwsapiMeta(
-        version="1046.01", archive_sha256=twsapi.archive.sha256(data)
-    )
+    meta = meta_module.TwsapiMeta(version="1046.01", proto_sha256=_digest(data))
 
     generate._fetch_and_extract(meta)
 
@@ -498,7 +554,7 @@ def test_generate_protos_fetch_rejects_an_override_with_other_bytes(
     mirror = tmp_path / "mirror.zip"
     mirror.write_bytes(_archive("10.46.01"))
     monkeypatch.setenv(twsapi.archive.ARCHIVE_ENV, str(mirror))
-    meta = meta_module.TwsapiMeta(version="1046.01", archive_sha256="0" * 64)
+    meta = meta_module.TwsapiMeta(version="1046.01", proto_sha256="0" * 64)
 
     with pytest.raises(SystemExit, match="SHA256 mismatch"):
         generate._fetch_and_extract(meta)
@@ -507,7 +563,7 @@ def test_generate_protos_fetch_rejects_an_override_with_other_bytes(
 def test_generate_protos_fetches_the_pinned_installer(
     tooling: Tooling, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    twsapi, meta_module, _ = tooling
+    _, meta_module, _ = tooling
     generate = _load("generate_protos")
     data = _installer()
     monkeypatch.setattr(
@@ -516,12 +572,44 @@ def test_generate_protos_fetches_the_pinned_installer(
         lambda source: data if source == INSTALLER_URL else b"",
     )
     meta = meta_module.TwsapiMeta(
-        version="1053.01", archive_sha256=twsapi.archive.sha256(data), url=INSTALLER_URL
+        version="1053.01", proto_sha256=_digest(data), url=INSTALLER_URL
     )
 
     generate._fetch_and_extract(meta)
 
     assert generate._cache_is_valid(meta)
+
+
+def test_generate_protos_builds_from_a_later_release_with_the_same_definitions(
+    tooling: Tooling, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, meta_module, _ = tooling
+    generate = _load("generate_protos")
+    served = _installer("1054.01")
+    monkeypatch.setattr(generate.archive, "read", lambda source: served)
+    meta = meta_module.TwsapiMeta(
+        version="1053.01", proto_sha256=_digest(_installer()), url=INSTALLER_URL
+    )
+
+    generate._fetch_and_extract(meta)
+
+    assert generate._cache_is_valid(meta)
+
+
+def test_generate_protos_does_not_use_a_cache_that_differs_from_the_pin(
+    tooling: Tooling,
+) -> None:
+    twsapi, meta_module, _ = tooling
+    generate = _load("generate_protos")
+    data = _installer()
+    meta = meta_module.TwsapiMeta(version="1053.01", proto_sha256=_digest(data))
+    assert not generate._cache_is_valid(meta)
+    twsapi.archive.extract(data, meta.cache_dir)
+    assert generate._cache_is_valid(meta)
+
+    (meta.proto_dir / "Order.proto").write_text("message Other {}\n", encoding="utf-8")
+
+    assert not generate._cache_is_valid(meta)
 
 
 def test_generate_protos_fetch_explains_a_pruned_archive(
@@ -534,7 +622,7 @@ def test_generate_protos_fetch_explains_a_pruned_archive(
         raise twsapi.archive.ArchiveUnavailable("404 — IBKR no longer serves it")
 
     monkeypatch.setattr(generate.archive, "read", gone)
-    meta = meta_module.TwsapiMeta(version="1046.01", archive_sha256="x")
+    meta = meta_module.TwsapiMeta(version="1046.01", proto_sha256="x")
 
     with pytest.raises(SystemExit, match="make twsapi-bump"):
         generate._fetch_and_extract(meta)

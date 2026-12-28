@@ -8,10 +8,15 @@ IBKR served the archive as ``twsapi_macunix.<version>.zip`` up to
 10.51 and prunes old versions from that location without notice. From
 10.53 its installer page offers only unversioned ``latest`` / ``stable``
 installers. An archive here is either a zip or IBKR's Linux installer,
-which ``_twsapi_installer`` reads into the zip's layout; the SHA256 pin
-covers the bytes as downloaded. A pinned build has to notice when its
-archive has disappeared and say what to do about it, rather than
-surfacing a bare ``HTTPError`` from deep inside ``urllib``.
+which ``_twsapi_installer`` reads into the zip's layout.
+
+The SHA256 pin covers the ``.proto`` files, the only part a build uses,
+and not the archive around them. IBKR replaces the file behind an
+unversioned installer URL with each release: a release that keeps the
+definitions still builds, and one that changes them is refused until the
+pin is moved. A pinned build has to notice when its archive has
+disappeared and say what to do about it, rather than surfacing a bare
+``HTTPError`` from deep inside ``urllib``.
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ import shutil
 import urllib.error
 import urllib.request
 import zipfile
+from collections.abc import Mapping
 from pathlib import Path
 
 import _twsapi_installer as installer
@@ -85,8 +91,37 @@ def probe(url: str) -> int | None:
         return None
 
 
-def sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+def definitions(data: bytes) -> dict[str, bytes]:
+    """The ``.proto`` files of an archive or installer, by file name.
+
+    Raises :class:`ArchiveUnavailable` when ``data`` is neither."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(as_zip(data))) as zf:
+            return {
+                name.removeprefix(PROTO_PREFIX): zf.read(name)
+                for name in zf.namelist()
+                if name.startswith(PROTO_PREFIX) and name.endswith(".proto")
+            }
+    except (installer.UnreadableInstaller, zipfile.BadZipFile) as exc:
+        raise ArchiveUnavailable(f"not a TWS API zip or installer: {exc}") from exc
+
+
+def extracted(proto_dir: Path) -> dict[str, bytes]:
+    """:func:`definitions` as :func:`extract` left them in ``proto_dir``."""
+    return {path.name: path.read_bytes() for path in proto_dir.glob("*.proto")}
+
+
+def digest(protos: Mapping[str, bytes]) -> str:
+    """The SHA256 a pin records for a set of ``.proto`` files.
+
+    It covers each file's name and content, and nothing else, so two
+    archives with the same definitions have the same digest. It is the
+    SHA256 of ``sha256sum``'s output for the files in name order."""
+    lines = [
+        f"{hashlib.sha256(content).hexdigest()}  {name}\n"
+        for name, content in sorted(protos.items())
+    ]
+    return hashlib.sha256("".join(lines).encode()).hexdigest()
 
 
 def layout_problems(data: bytes, dotted_version: str) -> list[str]:

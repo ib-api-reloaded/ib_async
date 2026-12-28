@@ -4,7 +4,7 @@ Reads ``[tool.ib_async.twsapi]`` so ``scripts/generate_protos.py``,
 ``scripts/twsapi.py``, and CI all consume one version + SHA256 pin.
 No duplication, no drift. From the IBKR TWS API archive only the
 ``.proto`` schemas (``IBJts/source/proto/*.proto``) and the version
-marker are used.
+marker are used, and the SHA256 covers the schemas.
 """
 
 from __future__ import annotations
@@ -21,7 +21,8 @@ PYPROJECT = REPO_ROOT / "pyproject.toml"
 @dataclass(frozen=True, slots=True)
 class TwsapiMeta:
     version: str
-    archive_sha256: str
+    # ``_twsapi_archive.digest`` of the archive's ``.proto`` files.
+    proto_sha256: str
     # Where the pinned archive is fetched from, when it is not IBKR's
     # per-version zip (from 10.53 IBKR publishes only installers).
     url: str = ""
@@ -63,7 +64,7 @@ def load() -> TwsapiMeta:
     t = cfg["tool"]["ib_async"]["twsapi"]
     return TwsapiMeta(
         version=t["version"],
-        archive_sha256=t["archive_sha256"],
+        proto_sha256=t["proto_sha256"],
         url=t.get("archive_url", ""),
     )
 
@@ -74,10 +75,10 @@ _SECTION = "[tool.ib_async.twsapi]"
 def save(meta: TwsapiMeta, pyproject: Path | None = None) -> None:
     """Rewrite the pin in place, leaving every other byte of the file alone.
 
-    Only the ``version``, ``archive_sha256`` and ``archive_url`` keys
+    Only the ``version``, ``proto_sha256`` and ``archive_url`` keys
     inside ``[tool.ib_async.twsapi]`` change, so the section's comments
     and the rest of ``pyproject.toml`` survive a bump untouched.
-    ``archive_url`` is written after ``archive_sha256`` when the pin has
+    ``archive_url`` is written after ``proto_sha256`` when the pin has
     one and removed when it does not.
     """
     pyproject = pyproject or PYPROJECT
@@ -89,7 +90,7 @@ def save(meta: TwsapiMeta, pyproject: Path | None = None) -> None:
     section = text[start:end]
     for key, value in (
         ("version", meta.version),
-        ("archive_sha256", meta.archive_sha256),
+        ("proto_sha256", meta.proto_sha256),
     ):
         section, count = re.subn(
             rf'^{key} = "[^"]*"$', f'{key} = "{value}"', section, flags=re.MULTILINE
@@ -100,7 +101,7 @@ def save(meta: TwsapiMeta, pyproject: Path | None = None) -> None:
     section = re.sub(r'^archive_url = "[^"]*"\n', "", section, flags=re.MULTILINE)
     if meta.url:
         section = re.sub(
-            r'^(archive_sha256 = "[^"]*"\n)',
+            r'^(proto_sha256 = "[^"]*"\n)',
             rf'\1archive_url = "{meta.url}"\n',
             section,
             flags=re.MULTILINE,

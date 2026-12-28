@@ -2,13 +2,13 @@
 
 ``status`` reports the pinned version, whether IBKR still serves its
 archive, whether the local cache holds it, and which versions IBKR
-currently publishes as Latest / Stable. ``--check`` turns an
-unavailable pinned archive into a non-zero exit so a scheduled job
-notices IBKR pruning it before a cold-cache build does.
+currently publishes as Latest / Stable. ``--check`` also downloads the
+archive and exits non-zero when it is gone or its ``.proto`` files are not
+the pinned ones, so a scheduled job notices before a cold-cache build does.
 
 ``bump VERSION`` fetches that version's archive, refuses it unless it
-carries the ``.proto`` schemas and version marker the build needs, records its
-SHA256 in ``pyproject.toml``, and primes the cache so the next
+carries the ``.proto`` schemas and version marker the build needs, records
+the schemas' SHA256 in ``pyproject.toml``, and primes the cache so the next
 ``make protos`` builds from it without fetching again. The archive is
 IBKR's per-version zip (up to 10.51) or its Linux installer (from
 10.53, when IBKR stopped publishing the zip). Bumping from an installer
@@ -58,7 +58,7 @@ def status(check: bool) -> int:
     meta = load_meta()
     pinned = archive.probe(meta.archive_url)
 
-    print(f"pinned:   {meta.version}  sha256 {meta.archive_sha256[:16]}...")
+    print(f"pinned:   {meta.version}  sha256 {meta.proto_sha256[:16]}...")
     print(f"archive:  {meta.archive_url}")
     print(f"          {_availability(pinned)}")
     cached = meta.version_file.is_file() and meta.proto_dir.is_dir()
@@ -71,13 +71,22 @@ def status(check: bool) -> int:
         channels = {}
 
     for channel, version in sorted(channels.items()):
-        url = TwsapiMeta(version=version, archive_sha256="").archive_url
+        url = TwsapiMeta(version=version, proto_sha256="").archive_url
         marker = "  <- pinned" if version == meta.version else ""
         print(
             f"IBKR:     {channel:<7} {version}  zip "
             f"{_availability(archive.probe(url))}{marker}"
         )
-        print(f"          installer {installer.installer_url(channel)}")
+        url = installer.installer_url(channel)
+        print(f"          installer {url}")
+        if url == meta.archive_url and version != meta.version:
+            print(
+                f"          The pinned URL now serves {version}. It builds only "
+                f"if its .proto files are those of {meta.version}."
+            )
+
+    if pinned == 200 and check:
+        return _check_definitions(meta)
 
     if pinned != 200:
         print(
@@ -92,8 +101,28 @@ def status(check: bool) -> int:
     return 0
 
 
+def _check_definitions(meta: TwsapiMeta) -> int:
+    """Whether a build without a cache would accept the pinned archive as
+    IBKR serves it now, as an exit code."""
+    try:
+        found = archive.digest(archive.definitions(archive.read(meta.archive_url)))
+    except archive.ArchiveUnavailable as exc:
+        print(f"\nThe pinned archive cannot be read: {exc}")
+        return 1
+    if found != meta.proto_sha256:
+        print(
+            f"\nThe pinned URL serves other .proto files than {meta.version}'s. "
+            f"Builds with a warm cache still work; a cold one fails.\n"
+            f"Re-pin with `make twsapi-bump V=<version> FROM={meta.archive_url}` "
+            f"and review what changed."
+        )
+        return 1
+    print(f"\nThe pinned URL serves the .proto files of {meta.version}.")
+    return 0
+
+
 def bump(version: str, source: str | None, url: str | None) -> int:
-    probe_meta = TwsapiMeta(version=version, archive_sha256="")
+    probe_meta = TwsapiMeta(version=version, proto_sha256="")
     source = source or probe_meta.archive_url
     if url is None and source.startswith(("http://", "https://")):
         url = source
@@ -113,11 +142,20 @@ def bump(version: str, source: str | None, url: str | None) -> int:
             print(f"  - {problem}", file=sys.stderr)
         return 1
 
-    meta = TwsapiMeta(version=version, archive_sha256=archive.sha256(data), url=url)
+    previous = load_meta()
+    meta = TwsapiMeta(
+        version=version,
+        proto_sha256=archive.digest(archive.definitions(data)),
+        url=url,
+    )
     archive.extract(data, meta.cache_dir)
     save_meta(meta)
 
-    print(f"pinned {meta.version}  sha256 {meta.archive_sha256}")
+    print(f"pinned {meta.version}  sha256 {meta.proto_sha256}")
+    same = meta.proto_sha256 == previous.proto_sha256
+    print(
+        f"       .proto files {'same as' if same else 'differ from'} {previous.version}"
+    )
     print(f"from   {meta.archive_url}")
     print(f"cache primed at {meta.cache_dir}")
     print("next: make protos && make test")
@@ -164,7 +202,8 @@ def main(argv: list[str] | None = None) -> int:
     p_status.add_argument(
         "--check",
         action="store_true",
-        help="exit 1 when the pinned archive is no longer downloadable",
+        help="download the pinned archive; exit 1 when it is gone or its "
+        ".proto files are not the pinned ones",
     )
 
     p_bump = sub.add_parser("bump", help="re-pin to VERSION (e.g. 1053.01)")

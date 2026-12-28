@@ -130,6 +130,14 @@ Version 3.2.0 (Unreleased)
   marimo notebooks are exempt, since marimo owns each cell's signature.
   ``make typecheck`` runs mypy over the tests as well as the library,
   and ``make examples-check`` type-checks the GUI examples too.
+* The TWS API pin's checksum (``proto_sha256``) covers the ``.proto``
+  files instead of the archive that carries them. IBKR publishes the TWS
+  API at a URL without a version and replaces the file with each release,
+  which broke every build without a cached copy. A release that keeps the
+  definitions now builds, and one that changes them is still refused.
+  ``scripts/twsapi.py status --check``, which CI runs weekly, downloads
+  the file and compares its definitions; before, it only asked whether
+  the URL answered.
 
 3.1
 ---
