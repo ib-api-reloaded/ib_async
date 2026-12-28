@@ -267,6 +267,21 @@ ib.reqMarketDataType(4)  # Delayed frozen
 ib.reqMarketDataType(1)  # Real-time
 ```
 
+### 5. Known Platform Issues
+
+These are defects reported in specific TWS / IB Gateway builds. They need a
+fix from IBKR; the entry says what to do until then.
+
+- **Account summary cancels are ignored** (IB Gateway 10.50.1j, reported
+  2026-12-17 in
+  [#279](https://github.com/ib-api-reloaded/ib_async/issues/279)). Each
+  account summary subscription counts until the connection closes, so the
+  third is refused with error 322 ("Maximum number of account summary
+  requests exceeded"). Use `ib.accountSummary()`: it subscribes once per
+  connection and needs no cancel. Calling `ib.reqAccountSummary()`
+  repeatedly, or `ib.cancelAccountSummary()` between requests, reaches the
+  limit.
+
 ## Connection Patterns
 
 ### Basic Script Usage
