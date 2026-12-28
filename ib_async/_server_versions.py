@@ -184,9 +184,9 @@ UNIFIED_VERSION_COMBO_IMPLIED_BID_ASK: Final = 227
 UNIFIED_VERSION_EARLY_SESSION: Final = 228
 
 # --- Client-side handshake bounds
-# Server versions number IBKR's API protocol, not TWS / IB Gateway builds:
-# TWS 10.50.1, the minimum IBKR accepts from December 15, 2026, already
-# answers 228.
+# Server versions number IBKR's API protocol, not TWS / IB Gateway builds.
+# The README says which builds IBKR accepts.
+#
 # The oldest server version this client accepts, that of TWS API 10.51.
 # Every message has a protobuf form there, so the client sends and reads
 # protobuf only.
