@@ -176,6 +176,46 @@ def test_a_cancel_tws_confirms_ends_once() -> None:
     assert o.events == ["cancelled"]
 
 
+def test_cancelling_an_inactive_order_waits_for_tws() -> None:
+    """An Inactive order can be active again, so only TWS's confirmation
+    makes it Cancelled."""
+    o = Order()
+    o.tws.deactivate(o.placed)
+    o.statuses.clear()
+    o.cancel()
+
+    assert o.placed.cancelRequested
+    assert o.trade.orderStatus.status == OrderStatus.Inactive
+    assert o.events == [] and o.statuses == []
+    o.tws.cancelOrder(o.placed)
+    assert o.trade.orderStatus.status == OrderStatus.Cancelled
+    assert o.events == ["cancelled"]
+
+
+def test_a_refused_cancel_leaves_an_inactive_order_inactive() -> None:
+    o = Order()
+    o.tws.deactivate(o.placed)
+    o.cancel()
+    o.tws.refuseCancel(o.placed, 161)
+
+    assert o.trade.orderStatus.status == OrderStatus.Inactive
+    assert o.events == [] and o.errors == [161]
+    o.tws.acknowledge(o.placed)
+    assert o.trade.orderStatus.status == OrderStatus.Submitted
+    assert o.open
+
+
+def test_cancelling_a_filled_order_is_sent_and_changes_nothing() -> None:
+    o = Order()
+    o.tws.fill(o.placed, Decimal(5))
+    o.statuses.clear()
+    o.cancel()
+    o.tws.refuseCancel(o.placed, 161)
+
+    assert o.trade.orderStatus.status == OrderStatus.Filled
+    assert o.events == ["filled"] and o.statuses == [] and o.errors == [161]
+
+
 def test_a_pending_cancel_is_active_until_tws_ends_it() -> None:
     """IBKR: an execution may still arrive while a cancel is pending, so
     the order can still execute."""

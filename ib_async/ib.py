@@ -1443,6 +1443,11 @@ class IB(Generic[EmptyT]):
         """
         Cancel the order and return the Trade it belongs to.
 
+        The cancel is always sent, and TWS decides whether the order can
+        still be cancelled. A trade that is done keeps its status until TWS
+        reports another: an Inactive order becomes Cancelled when TWS
+        confirms the cancel, and a Filled one stays Filled.
+
         Args:
             order: The order to be canceled.
             manualCancelOrderTime: For audit trail. Convenience kwarg —
@@ -1461,9 +1466,7 @@ class IB(Generic[EmptyT]):
         if trade:
             if not trade.isDone():
                 status = trade.orderStatus.status
-                if (
-                    status == OrderStatus.PendingSubmit and not order.transmit
-                ) or status == OrderStatus.Inactive:
+                if status == OrderStatus.PendingSubmit and not order.transmit:
                     newStatus = OrderStatus.Cancelled
                 else:
                     newStatus = OrderStatus.PendingCancel
