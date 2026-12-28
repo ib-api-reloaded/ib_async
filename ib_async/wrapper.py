@@ -382,6 +382,8 @@ class RequestError(Exception):
 # above unless a code names another.
 #
 # Reported on a modification:
+#   103   Duplicate order ID. Reported while the original order was still
+#         working: https://github.com/ib-api-reloaded/ib_async/issues/280
 #   201   Order rejected - reason: (an invalid stop price; the order stayed
 #         live for the session)
 #   439   Order processing failed. Algorithm definition not found. (the order
@@ -440,6 +442,7 @@ class RequestError(Exception):
 #         order TWS routes to OVERNIGHT with the redirect bypass off.
 _ENDS_UNMODIFIED_ORDER_CODES: Final[frozenset[int]] = frozenset(
     {
+        103,
         104,
         109,
         134,

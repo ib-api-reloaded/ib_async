@@ -19,7 +19,7 @@ from tests._sim import CONTRACT, PlacedOrder, SimulatedTws
 
 # Each ends an order that was not modified after TWS acknowledged it.
 ENDS_UNMODIFIED_ORDER = [
-    104, 109, 134, 160, 163, 201, 355, 382, 383, 388, 403, 422,
+    103, 104, 109, 134, 160, 163, 201, 355, 382, 383, 388, 403, 422,
     439, 440, 441, 442, 443, 444, 10240, 10241, 10242, 10311, 10329, 10341,
 ]  # fmt: skip
 
@@ -86,6 +86,24 @@ def test_notice_leaves_the_order_working(code: int, acknowledged: bool) -> None:
     scenario.assertStillWorking()
     scenario.tws.acknowledge(scenario.placed)
     assert scenario.trade.orderStatus.status == OrderStatus.Submitted
+    assert scenario.cancelled == []
+
+
+def test_duplicate_id_after_an_unacknowledged_modification_cancels() -> None:
+    scenario = Scenario(acknowledged=False)
+    scenario.modify()
+    scenario.tws.rejectOrder(scenario.placed, 103)
+    scenario.assertCancelled()
+
+
+def test_fill_after_duplicate_id_on_a_modification_is_reported() -> None:
+    scenario = Scenario()
+    scenario.modify()
+    scenario.tws.refuseModification(scenario.placed, 103)
+    scenario.assertStillWorking()
+    scenario.tws.fill(scenario.placed, Decimal(5))
+    assert scenario.trade.orderStatus.status == OrderStatus.Filled
+    assert scenario.trade.filled() == 5
     assert scenario.cancelled == []
 
 
