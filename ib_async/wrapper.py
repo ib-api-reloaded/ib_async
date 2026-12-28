@@ -308,15 +308,17 @@ class RequestError(Exception):
         self.message = message
 
 
-# An error that names an order is handled in one of four ways. IBKR's error
+# An error that names an order is handled in one of five ways. IBKR's error
 # callback does not say what happened to the order, so these lists do.
 #
 # 1. The order is still live, whatever it was doing (_WARNING_CODES), except
 #    that _REFUSED_REQUEST_CODES end a new order TWS has not accepted.
 # 2. The code ends the order, unless the order was modified after TWS
 #    acknowledged it (_ENDS_UNMODIFIED_ORDER_CODES).
-# 3. A refused cancel leaves the order as it was (_REFUSED_CANCEL_CODES).
-# 4. Any other error ends the order, including 202 (Order cancelled).
+# 3. 103 refuses a message that reuses the id of an order TWS has, not that
+#    order (_DUPLICATE_ORDER_ID).
+# 4. A refused cancel leaves the order as it was (_REFUSED_CANCEL_CODES).
+# 5. Any other error ends the order, including 202 (Order cancelled).
 #
 # Sources, most reliable first:
 #
@@ -333,7 +335,7 @@ class RequestError(Exception):
 #    A quoted IBKR rejection text ("New order rejected - ...") outweighs a
 #    forum reply's opinion.
 #
-# A code moves out of the default (4) only on evidence of what happens to
+# A code moves out of the default (5) only on evidence of what happens to
 # the order. Its wording alone is not enough. Reviewed on 2026-11-26 and
 # left at the default, since only their texts are known. The texts are
 # paraphrased from search excerpts of table a, except 10340's:
@@ -467,6 +469,17 @@ _ENDS_UNMODIFIED_ORDER_CODES: Final[frozenset[int]] = frozenset(
     }
 )
 
+# "Duplicate order ID." It refuses a message whose id an order already has,
+# and says nothing about the order that has the id. TWS sends it for a new
+# order whose id is not above an earlier one's, and for a modification that
+# arrives before TWS has processed the order, which then works as usual. So
+# it ends only an order that was sent once and never acknowledged. For one
+# sent again and never acknowledged, it does not say which message TWS
+# refused. The order stays live, because an application replaces an order it
+# believes ended. If TWS refused every message, cancelling the order ends
+# the trade.
+_DUPLICATE_ORDER_ID: Final = 103
+
 # Errors that refuse a cancel request. The order is unchanged: it keeps
 # working, or it has already ended and its status reports how. IBKR's
 # PendingCancel likewise means an execution may still arrive. Texts are from
@@ -504,7 +517,10 @@ _REFUSED_MODIFICATION_CODES: Final[frozenset[int]] = frozenset({105, 329, 2102})
 #: refuses only a cancel (136, 137, 161, 10148) is not here: it changes no
 #: terms.
 ORDER_CHANGE_REFUSAL_CODES: Final[frozenset[int]] = (
-    _ENDS_UNMODIFIED_ORDER_CODES | _REFUSED_REQUEST_CODES | _REFUSED_MODIFICATION_CODES
+    _ENDS_UNMODIFIED_ORDER_CODES
+    | _REFUSED_REQUEST_CODES
+    | _REFUSED_MODIFICATION_CODES
+    | {_DUPLICATE_ORDER_ID}
 )
 
 
@@ -514,6 +530,15 @@ def _accepted(trade: Trade) -> bool:
     TWS assigned. A warning before either, such as 10349, does not
     count."""
     return trade.serverOrder is not None or bool(trade.orderStatus.permId)
+
+
+def _refusesOnlyAChange(trade: Trade, errorCode: int) -> bool:
+    """Whether an error that would end ``trade``'s order refuses a change to
+    it instead, and so leaves the order live until TWS reports a status that
+    ends it."""
+    if errorCode == _DUPLICATE_ORDER_ID:
+        return trade.modified or _accepted(trade)
+    return errorCode in _ENDS_UNMODIFIED_ORDER_CODES and trade.modifyUnconfirmed
 
 
 def _sameExecution(earlier: Fill, fill: Fill) -> bool:
@@ -1383,7 +1408,7 @@ class Wrapper(Generic[EmptyT]):
                         # the event the held error would have fired
                         status == OrderStatus.Inactive
                         and oldStatus == OrderStatus.ValidationError
-                        and trade.modifyUnconfirmed
+                        and (trade.modifyUnconfirmed or trade.endHeld)
                     ):
                         trade.cancelledEvent.emit(trade)
         else:
@@ -2617,13 +2642,9 @@ class Wrapper(Generic[EmptyT]):
             # IBKR refused the stream, also with 321, a warning for an order
             isWarning = False
 
-        if (
-            errorCode in _ENDS_UNMODIFIED_ORDER_CODES
-            and trade
-            and trade.modifyUnconfirmed
-        ):
-            # the order stays live until TWS reports a status that ends it
+        if trade and _refusesOnlyAChange(trade, errorCode):
             isWarning = True
+            trade.endHeld = True
             if advancedOrderRejectJson:
                 trade.advancedError = advancedOrderRejectJson
 

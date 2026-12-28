@@ -89,6 +89,15 @@ Version 3.2.0 (Unreleased)
 
 **Fixed**
 
+* Error 103 ("Duplicate order ID") on a modified order no longer marks
+  the order Cancelled. TWS can send it for a modification that arrives
+  before it has processed the order, which then works and fills, so an
+  application that trusted the ``Cancelled`` could place the order twice.
+  The trade now stays open as ``ValidationError``, without a
+  ``cancelledEvent``, until TWS reports its status, whether or not TWS had
+  acknowledged the order before the modification. 103 still ends an order
+  that was sent once and never acknowledged. (:issue:`280`, thanks to
+  @marcokrueger and @Ashwani219)
 * A Dutch warrant or structured product (``secType`` ``IOPT``) that IBKR
   sent, in a position, portfolio item, order or execution, came back as a
   ``Warrant`` with ``secType`` ``WAR``, the type of a standard warrant.

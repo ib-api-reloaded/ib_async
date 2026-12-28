@@ -740,6 +740,11 @@ class Trade:
         # ``wrapper._ENDS_UNMODIFIED_ORDER_CODES`` leaves this order live until
         # TWS reports a status that ends it.
         self.modifyUnconfirmed: bool = False
+        # True once this order has been sent again, whether or not TWS had
+        # acknowledged it. Error 103 then refuses one of the later messages.
+        self.modified: bool = False
+        # True once an error that ends other orders left this one live.
+        self.endHeld: bool = False
         self.statusEvent = Event("statusEvent")
         self.modifyEvent = Event("modifyEvent")
         self.fillEvent = Event("fillEvent")

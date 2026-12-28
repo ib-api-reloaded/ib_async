@@ -248,6 +248,85 @@ def test_refused_modification_can_be_sent_again() -> None:
     assert scenario.trade.orderStatus.status == OrderStatus.Submitted
 
 
+# 103 refuses a message whose id an order already has. TWS sends it for a
+# modification that reaches it before it has processed the order.
+DUPLICATE_ID = 103
+
+
+def test_duplicate_id_on_a_modified_working_order_leaves_it_working() -> None:
+    scenario = Scenario()
+    scenario.modify()
+    scenario.tws.refuseModification(scenario.placed, DUPLICATE_ID)
+    scenario.assertStillWorking()
+
+
+def test_duplicate_ids_before_the_acknowledgement_leave_the_order_working() -> None:
+    """TWS is slow to acknowledge an order, refuses each of its
+    modifications, and then works and fills the order."""
+    scenario = Scenario(acknowledged=False)
+    for _ in range(3):
+        scenario.modify()
+    for _ in range(3):
+        scenario.tws.refuseModification(scenario.placed, DUPLICATE_ID)
+        scenario.assertStillWorking()
+    scenario.tws.acknowledge(scenario.placed)
+    assert scenario.trade.orderStatus.status == OrderStatus.Submitted
+    scenario.tws.fill(scenario.placed, Decimal(5))
+    assert scenario.trade.orderStatus.status == OrderStatus.Filled
+    assert scenario.cancelled == []
+
+
+def test_duplicate_id_after_a_late_acknowledgement_leaves_the_order_working() -> None:
+    """The modification was sent before the acknowledgement, and its
+    refusal arrives after it."""
+    scenario = Scenario(acknowledged=False)
+    scenario.modify()
+    scenario.tws.acknowledge(scenario.placed)
+    scenario.tws.refuseModification(scenario.placed, DUPLICATE_ID)
+    scenario.assertStillWorking()
+
+
+def test_duplicate_id_on_an_order_sent_once_cancels() -> None:
+    """The id belongs to an earlier order, so TWS refused this one."""
+    scenario = Scenario(acknowledged=False)
+    scenario.tws.rejectOrder(scenario.placed, DUPLICATE_ID)
+    scenario.assertCancelled()
+
+
+def test_duplicate_id_does_not_hold_back_a_later_rejection() -> None:
+    """After a refused modification, TWS can still reject the order."""
+    scenario = Scenario(acknowledged=False)
+    scenario.modify()
+    scenario.tws.refuseModification(scenario.placed, DUPLICATE_ID)
+    scenario.tws.rejectOrder(scenario.placed, 201)
+    scenario.assertCancelled()
+
+
+def test_order_held_by_a_duplicate_id_ends_once_when_it_goes_inactive() -> None:
+    scenario = Scenario(acknowledged=False)
+    scenario.modify()
+    scenario.tws.refuseModification(scenario.placed, DUPLICATE_ID)
+    scenario.tws.deactivate(scenario.placed)
+    assert scenario.trade.orderStatus.status == OrderStatus.Inactive
+    assert scenario.cancelled == [scenario.trade]
+
+
+def test_order_tws_never_took_ends_when_it_is_cancelled() -> None:
+    """If TWS refused the order as well as its modification, cancelling it
+    settles the trade: TWS answers that it has no such order."""
+    scenario = Scenario(acknowledged=False)
+    scenario.modify()
+    scenario.tws.refuseModification(scenario.placed, DUPLICATE_ID)
+    scenario.tws.ib.cancelOrder(scenario.trade.order)
+    scenario.tws.wrapper.error(
+        scenario.placed.orderId,
+        10147,
+        f"OrderId {scenario.placed.orderId} that needs to be cancelled is not found.",
+        "",
+    )
+    scenario.assertCancelled()
+
+
 # Refuse any request, a change to an accepted order among them.
 REFUSED_REQUESTS = [110, 321]
 
@@ -256,7 +335,12 @@ REFUSED_MODIFICATIONS = [105, 329, 2102]
 
 
 def test_order_change_refusal_codes_are_exactly_the_documented_codes() -> None:
-    documented = ENDS_UNMODIFIED_ORDER + REFUSED_REQUESTS + REFUSED_MODIFICATIONS
+    documented = [
+        *ENDS_UNMODIFIED_ORDER,
+        *REFUSED_REQUESTS,
+        *REFUSED_MODIFICATIONS,
+        DUPLICATE_ID,
+    ]
     assert frozenset(documented) == ORDER_CHANGE_REFUSAL_CODES
 
 

@@ -59,6 +59,9 @@ class Tracked:
     # nor refused. The model keeps this itself, because the test checks the
     # wrapper's own view of the order against it.
     modifyUnanswered: bool = False
+    # Modifications sent, acknowledged order or not, that TWS has not yet
+    # refused as a duplicate id. A refusal can come after an acknowledgement.
+    modificationsSent: int = 0
     # Placed by another API client; this IB, the master client, only sees it.
     otherClient: bool = False
     # The status TWS last reported. None before the first report, and None
@@ -187,6 +190,7 @@ class OrderSimulation(RuleBasedStateMachine):
         self.ib.placeOrder(CONTRACT, tracked.trade.order)
         self.tws.run()
         tracked.modifyUnanswered = tracked.placed.acknowledged
+        tracked.modificationsSent += 1
 
     @rule(limit=st.booleans(), quantity=st.integers(1, 6))
     def other_client_places(self, limit: bool, quantity: int) -> None:
@@ -353,6 +357,19 @@ class OrderSimulation(RuleBasedStateMachine):
             return
         tracked = self.pick(data, candidates)
         self.tws.refuseModification(tracked.placed, code)
+        tracked.serverStatus = OrderStatus.ValidationError
+
+    @rule(data=st.data())
+    def tws_refuses_a_duplicate_id(self, data: st.DataObject) -> None:
+        """TWS refuses a modification with 103, before or after it has
+        acknowledged the order. The order keeps working and no status
+        follows."""
+        candidates = [t for t in self.live() if t.modificationsSent]
+        if not candidates:
+            return
+        tracked = self.pick(data, candidates)
+        self.tws.refuseModification(tracked.placed, 103)
+        tracked.modificationsSent -= 1
         tracked.serverStatus = OrderStatus.ValidationError
 
     @rule(data=st.data())
