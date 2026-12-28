@@ -52,6 +52,20 @@ jobs:
         run: |
           uv sync --frozen --group docs
 
+      # The cache that test.yml fills on main. Without it, a release tagged
+      # after IBKR changes the message definitions could not build its docs.
+      - name: Read TWS API version pin
+        id: twsapi
+        run: |
+          v=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["tool"]["ib_async"]["twsapi"]["version"])')
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Cache TWS API archive
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ib_async/twsapi-${{ steps.twsapi.outputs.version }}
+          key: twsapi-${{ steps.twsapi.outputs.version }}
+
       # The API pages import ib_async, which needs the generated bindings.
       - name: Generate protobuf bindings
         run: make protos
