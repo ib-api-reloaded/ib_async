@@ -3430,7 +3430,7 @@ def test_process_proto_buf_text_frame_routed_as_proto_logs(
 
 
 def test_process_proto_buf_malformed_does_not_wedge_other_msgids() -> None:
-    """Scenario 14 (audit task #115): a malformed payload for one
+    """A malformed payload for one
     canonical msgId must not affect the dispatch table or any
     subsequent message. After a malformed frame, the next valid frame
     for a different msgId must still route correctly.

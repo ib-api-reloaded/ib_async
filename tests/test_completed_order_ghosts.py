@@ -112,7 +112,7 @@ TWS_1051_PHRASINGS = [
         "Cancelled by System:\nCancel parent on new cancelling order",
         OrderStatus.Cancelled,
     ),
-    # An order that reached its GTD or DAY expiry (#273).
+    # An order that reached its GTD or DAY expiry.
     ("Expired (5)", OrderStatus.Cancelled),
 ]
 

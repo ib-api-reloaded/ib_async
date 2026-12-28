@@ -218,7 +218,7 @@ def test_bags_compare_by_legs_not_by_a_shared_conid() -> None:
 
 
 # A gold calendar spread: buy December, sell February. IBKR quoted it with
-# February listed first and not with December first (#253).
+# February listed first and not with December first.
 DEC = ComboLeg(conId=1001, ratio=1, action="BUY", exchange="COMEX")
 FEB = ComboLeg(conId=1002, ratio=1, action="SELL", exchange="COMEX")
 

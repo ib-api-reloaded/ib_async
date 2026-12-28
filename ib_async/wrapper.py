@@ -429,8 +429,6 @@ class RequestError(Exception):
 #         will be directly routed to ISLAND." Orders were rejected until
 #         "Bypass Redirect Order warning for Stock API Orders" was on:
 #         https://www.sierrachart.com/SupportBoard.php?ThreadID=81405
-#         The full text with the code:
-#         https://github.com/IbcAlpha/IBC/issues/222
 #   10329 This order will be directly routed to OVERNIGHT. Restriction is
 #         specified in Precautionary Settings of Global Configuration/API.
 #         https://www.elitetrader.com/et/threads/ib-api-and-overnight-orders.383142/

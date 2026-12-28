@@ -335,8 +335,8 @@ def decimalOrInfinity(value: OrderValue) -> Decimal | None:
 # documents for that field. Each pattern maps one observed phrasing to
 # the terminal status it means; text matching none stays unrecognised so
 # the caller's fallback decides instead of a guess. An order that reached
-# its GTD or DAY expiry reads "Expired (N)" (#273); IBKR cancels an
-# unfilled order at its expiry, so it is Cancelled.
+# its GTD or DAY expiry reads "Expired (N)"; IBKR cancels an unfilled order
+# at its expiry, so it is Cancelled.
 _COMPLETED_STATUS_TEXT: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"Filled Size: \d[\d,]*(?:\.\d+)?"), "Filled"),
     (re.compile(r"Cancelled by .+", re.DOTALL), "Cancelled"),
