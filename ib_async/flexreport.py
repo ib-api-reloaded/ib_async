@@ -149,13 +149,14 @@ class FlexReport:
             resp = urlopen(url)
             self.data = resp.read()
             self.root = et.fromstring(self.data)
-            if self.root[0].tag == "code":
-                msg = self.root[0].text
-                if msg and msg.startswith("Statement generation in progress"):
+            if self.root.tag == "FlexStatementResponse":
+                errorCode = self.root.findtext("ErrorCode", "")
+                errorMsg = self.root.findtext("ErrorMessage", "")
+                if errorCode == "1019":  # statement generation in progress
                     _logger.info("still working...")
+                    time.sleep(6)  # IBKR allows 10 requests a minute per token
                     continue
-                else:
-                    raise FlexError(msg)
+                raise FlexError(f"{errorCode}: {errorMsg}")
             break
         _logger.info("Statement retrieved.")
 

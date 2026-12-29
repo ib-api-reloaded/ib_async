@@ -1,4 +1,5 @@
-"""FlexReport only fetches over http(s) and rejects malformed responses."""
+"""FlexReport only fetches over http(s), waits for the statement and raises
+on error responses."""
 
 from __future__ import annotations
 
@@ -62,3 +63,45 @@ def test_success_response_without_reference_code_is_an_error(
         pytest.raises(FlexError, match="ReferenceCode"),
     ):
         FlexReport().download("token", "query")
+
+
+_SENT = (
+    "<FlexStatementResponse><Status>Success</Status>"
+    "<ReferenceCode>123</ReferenceCode><Url>https://example.com/get</Url>"
+    "</FlexStatementResponse>"
+)
+
+
+def _failed(code: int, message: str) -> str:
+    return (
+        f"<FlexStatementResponse><Status>Fail</Status><ErrorCode>{code}</ErrorCode>"
+        f"<ErrorMessage>{message}</ErrorMessage></FlexStatementResponse>"
+    )
+
+
+def test_download_waits_until_the_statement_is_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("IB_FLEXREPORT_URL", raising=False)
+    working = _failed(1019, "Statement generation in progress.")
+    ready = '<FlexQueryResponse><Trade symbol="AAPL"/></FlexQueryResponse>'
+    responses = [_response(xml) for xml in (_SENT, *[working] * 20, ready)]
+    with (
+        patch("ib_async.flexreport.urlopen", side_effect=responses),
+        patch("ib_async.flexreport.time.sleep") as slept,
+    ):
+        report = FlexReport("token", "query")
+    assert [vars(trade) for trade in report.extract("Trade")] == [{"symbol": "AAPL"}]
+    # 21 statement requests, at most 10 a minute
+    assert sum([call.args[0] for call in slept.call_args_list]) >= 120
+
+
+def test_statement_error_is_raised(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("IB_FLEXREPORT_URL", raising=False)
+    responses = [_response(_SENT), _response(_failed(1015, "Token is invalid."))]
+    with (
+        patch("ib_async.flexreport.urlopen", side_effect=responses),
+        patch("ib_async.flexreport.time.sleep"),
+        pytest.raises(FlexError, match="1015: Token is invalid"),
+    ):
+        FlexReport("token", "query")
