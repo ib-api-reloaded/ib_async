@@ -619,21 +619,23 @@ class OrderState:
                 # initial conversion failed so just return None in its place
                 return None
 
-        # an OrderStateNumeric, as annotated: transform keeps the class it is
-        # given, and replace() on self would keep OrderState
-        numeric = OrderStateNumeric(
-            **{f.name: getattr(self, f.name) for f in dataclasses.fields(self)}
-        )
-        return numeric.transform(lambda x: floatOrNone(x, digits))
+        return self._numericCopy().transform(lambda x: floatOrNone(x, digits))
 
     def formatted(self, digits: int = 2) -> OrderStateNumeric:
         """Return a new OrderState with the current values as formatted strings."""
-        return self.numeric(8).transform(
-            # 300000.21 -> 300,000.21
-            # 0.0 -> 0.00
-            # 431.342000000001 -> 431.34
-            # Note: we need 'is not None' here because 'x=0' is a valid numeric input too
-            lambda x: f"{x:,.{digits}f}" if x is not None else None
+
+        def formatValue(value: OrderStateValue) -> str | None:
+            # Round once, at display precision, from the original margin or fee.
+            number = finiteDecimal(value)
+            return f"{number:,.{digits}f}" if number is not None else None
+
+        return self._numericCopy().transform(formatValue)
+
+    def _numericCopy(self) -> OrderStateNumeric:
+        # transform() keeps the class it is given, so start with an
+        # OrderStateNumeric for both numeric() and formatted().
+        return OrderStateNumeric(
+            **{f.name: getattr(self, f.name) for f in dataclasses.fields(self)}
         )
 
 

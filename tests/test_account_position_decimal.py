@@ -251,6 +251,35 @@ def test_order_state_numeric_round_trip_with_decimal_input() -> None:
     assert n.minCommission is None
 
 
+@pytest.mark.parametrize(
+    "fee, digits, expected",
+    [
+        ("1.234999999", 2, "1.23"),
+        ("-2.675", 2, "-2.68"),
+        ("0.000000009", 9, "0.000000009"),
+    ],
+)
+def test_order_state_formatted_rounds_fee_once(
+    fee: str, digits: int, expected: str
+) -> None:
+    state = OrderState(commissionAndFees=Decimal(fee))
+    assert state.formatted(digits).commissionAndFees == expected
+    assert state.commissionAndFees == Decimal(fee)
+
+
+def test_order_state_formatted_margin_preserves_decimal_precision() -> None:
+    state = OrderState(
+        initMarginChange="1.234999999",
+        maintMarginChangeOutsideRTH="0",
+        initMarginAfter="",
+    )
+    out = state.formatted()
+    assert isinstance(out, OrderStateNumeric)
+    assert out.initMarginChange == "1.23"
+    assert out.maintMarginChangeOutsideRTH == "0.00"
+    assert out.initMarginAfter is None
+
+
 def test_order_state_formatted_handles_decimal_and_none() -> None:
     s = OrderState(commissionAndFees=Decimal("1234.567"))
     out = s.formatted(2)
