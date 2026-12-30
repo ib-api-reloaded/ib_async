@@ -72,7 +72,7 @@ again after pulling a change that updates the TWS API version pinned in
 
 - **Simple and Intuitive**: Write straightforward Python code without dealing with callback complexity
 - **Automatic Synchronization**: The [IB component](https://ib-api-reloaded.github.io/ib_async/api.html#module-ib_async.ib) stays in sync with TWS/Gateway automatically
-- **Async-Ready**: Built on [asyncio](https://docs.python.org/3/library/asyncio.html) and [eventkit](https://github.com/erdewit/eventkit) for high-performance applications
+- **Async-Ready**: Built on [asyncio](https://docs.python.org/3/library/asyncio.html) and [aeventkit](https://github.com/ib-api-reloaded/eventkit) for high-performance applications
 - **Notebook-Friendly**: Explore live data interactively in [marimo](https://marimo.io) or Jupyter notebooks
 - **Production-Ready**: Robust error handling, reconnection logic, and comprehensive logging
 
