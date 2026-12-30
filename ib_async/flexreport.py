@@ -29,8 +29,23 @@ https://www.interactivebrokers.com/campus/ibkr-api-page/flex-web-service/#flex-g
 """
 
 
+# IBKR's version 3 error codes: "Statement generation in progress."
+_IN_PROGRESS: Final = "1019"
+
+# IBKR allows a token 10 requests a minute and answers more with error 1018.
+_SECONDS_BETWEEN_REQUESTS: Final = 7
+
+
 class FlexError(Exception):
-    pass
+    """IBKR refused a Flex request, or its answer cannot be read. For a
+    refusal the message is IBKR's error code and text."""
+
+
+def _refusal(response: et.Element) -> FlexError:
+    """The error in a ``FlexStatementResponse``, IBKR's version 3 answer to
+    a request it did not fulfil."""
+    code = response.findtext("ErrorCode", "")
+    return FlexError(f"{code}: {response.findtext('ErrorMessage', '')}")
 
 
 _WEB_SCHEMES: Final = frozenset({"http", "https"})
@@ -122,41 +137,32 @@ class FlexReport:
         )
 
     def download(self, token: str, queryId: str | int) -> None:
-        """Download report for the given ``token`` and ``queryId``."""
+        """Download report for the given ``token`` and ``queryId``.
+
+        Waits until IBKR has generated the report. Raises FlexError when
+        IBKR refuses either request; the report loaded before, if any, is
+        then unchanged."""
         base_url = self.get_url()
         query = f"t={token}&q={queryId}&v=3"
-        url = base_url + query
+        root = et.fromstring(urlopen(base_url + query).read())
+        if root.findtext("Status") != "Success":
+            raise _refusal(root)
+        code = _requiredText(root, "ReferenceCode")
+        baseUrl = _webUrl(_requiredText(root, "Url"), "Flex response Url")
+        _logger.info("Statement is being prepared...")
 
-        resp = urlopen(url)
-        data = resp.read()
-
-        root = et.fromstring(data)
-        elem = root.find("Status")
-        if elem is not None and elem.text == "Success":
-            code = _requiredText(root, "ReferenceCode")
-            baseUrl = _webUrl(_requiredText(root, "Url"), "Flex response Url")
-            _logger.info("Statement is being prepared...")
-        else:
-            elem = root.find("ErrorCode")
-            errorCode = elem.text if elem is not None else ""
-            elem = root.find("ErrorMessage")
-            errorMsg = elem.text if elem is not None else ""
-            raise FlexError(f"{errorCode}: {errorMsg}")
-
+        url = f"{baseUrl}?q={code}&t={token}&v=3"
+        time.sleep(1)
         while True:
-            time.sleep(1)
-            url = f"{baseUrl}?q={code}&t={token}&v=3"
-            resp = urlopen(url)
-            self.data = resp.read()
-            self.root = et.fromstring(self.data)
-            if self.root[0].tag == "code":
-                msg = self.root[0].text
-                if msg and msg.startswith("Statement generation in progress"):
-                    _logger.info("still working...")
-                    continue
-                else:
-                    raise FlexError(msg)
-            break
+            data = urlopen(url).read()
+            root = et.fromstring(data)
+            if root.tag != "FlexStatementResponse":
+                break
+            if root.findtext("ErrorCode") != _IN_PROGRESS:
+                raise _refusal(root)
+            _logger.info("still working...")
+            time.sleep(_SECONDS_BETWEEN_REQUESTS)
+        self.data, self.root = data, root
         _logger.info("Statement retrieved.")
 
     def load(self, path: str | os.PathLike[str]) -> None:

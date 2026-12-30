@@ -116,6 +116,12 @@ Version 3.2.0 (Unreleased)
   already speaks 228. They now name server versions, and the minimum
   build as IBKR's notice gives it. Nothing changes at run time.
   (:issue:`277`, thanks to @KonvexInvestment)
+* ``FlexReport`` returned IBKR's "still generating" and error answers as if
+  they were the report, so ``extract`` found nothing and no error was
+  raised. It now waits until the report is ready, within the 10 requests a
+  minute IBKR allows, and raises ``FlexError`` with IBKR's code and text
+  for an error. A failed ``download`` leaves the report loaded before as it
+  was. (:issue:`284`, thanks to @pedromarotta)
 
 **Internal**
 
