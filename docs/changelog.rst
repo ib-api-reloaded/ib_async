@@ -122,6 +122,12 @@ Version 3.2.0 (Unreleased)
   minute IBKR allows, and raises ``FlexError`` with IBKR's code and text
   for an error. A failed ``download`` leaves the report loaded before as it
   was. (:issue:`284`, thanks to @pedromarotta)
+* ``OrderState.numeric()`` and ``OrderState.formatted()`` round to four
+  decimals by default instead of two, so a fee of 0.0035 is no longer
+  ``0.0``. ``digits`` sets any other number, as before: pass ``digits=2``
+  for the former default. Both now round once, from the decimal value:
+  ``formatted(digits=2)`` showed a fee of 0.175 as ``0.17``.
+  (:issue:`283`, thanks to @yuanshane76-lang)
 
 **Internal**
 

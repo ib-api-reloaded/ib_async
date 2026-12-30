@@ -598,42 +598,38 @@ class OrderState:
             setattr(transformed, name, transformer(getattr(self, name)))
         return transformed
 
-    def numeric(self, digits: int = 2) -> OrderStateNumeric:
-        """Return a new OrderState with the current values values to floats instead of strings as returned from IBKR directly."""
+    def numeric(self, digits: int = 4) -> OrderStateNumeric:
+        """Return a new OrderState with the margins and commissions as
+        floats, rounded to ``digits`` decimal places. A value IBKR left
+        unset is None.
 
-        def floatOrNone(what: OrderStateValue, precision: int) -> float | None:
-            """Attempt to convert input to a float, but if we fail (value is just empty string) return None"""
-            if what is None:
-                return None
-            try:
-                # convert
-                floated = float(what)
+        IBKR sends these values as binary floating point, so they can carry
+        digits that mean nothing, such as ``431.342000000001``. Pass a
+        larger ``digits`` to keep more of them."""
 
-                # if the conversion is IBKR speak for "this value is not set" then give us None
-                if floated == UNSET_DOUBLE:
-                    return None
+        def convert(value: OrderStateValue) -> float | None:
+            number = finiteDecimal(value)
+            return None if number is None else float(round(number, digits))
 
-                # else, round to the requested precision
-                return round(floated, precision)
-            except (TypeError, ValueError):
-                # initial conversion failed so just return None in its place
-                return None
+        return self._asNumeric().transform(convert)
 
-        # an OrderStateNumeric, as annotated: transform keeps the class it is
-        # given, and replace() on self would keep OrderState
-        numeric = OrderStateNumeric(
+    def formatted(self, digits: int = 4) -> OrderStateNumeric:
+        """Return a new OrderState with the margins and commissions as
+        strings with thousands separators, rounded to ``digits`` decimal
+        places as :meth:`numeric` rounds them: ``300,000.2100``. A value
+        IBKR left unset is None."""
+
+        def convert(value: OrderStateValue) -> str | None:
+            number = finiteDecimal(value)
+            return None if number is None else f"{number:,.{digits}f}"
+
+        return self._asNumeric().transform(convert)
+
+    def _asNumeric(self) -> OrderStateNumeric:
+        """This state as an OrderStateNumeric, its values not converted yet:
+        transform() keeps the class of the state it is called on."""
+        return OrderStateNumeric(
             **{f.name: getattr(self, f.name) for f in dataclasses.fields(self)}
-        )
-        return numeric.transform(lambda x: floatOrNone(x, digits))
-
-    def formatted(self, digits: int = 2) -> OrderStateNumeric:
-        """Return a new OrderState with the current values as formatted strings."""
-        return self.numeric(8).transform(
-            # 300000.21 -> 300,000.21
-            # 0.0 -> 0.00
-            # 431.342000000001 -> 431.34
-            # Note: we need 'is not None' here because 'x=0' is a valid numeric input too
-            lambda x: f"{x:,.{digits}f}" if x is not None else None
         )
 
 

@@ -22,6 +22,8 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 import ib_async as ibi
 from ib_async.objects import (
@@ -33,6 +35,8 @@ from ib_async.objects import (
     Position,
 )
 from ib_async.order import OrderState, OrderStateNumeric
+from ib_async.util import UNSET_DOUBLE
+from tests._property import examples
 
 # The record classes the shape tests take.
 AccountRecordType = (
@@ -249,6 +253,75 @@ def test_order_state_numeric_round_trip_with_decimal_input() -> None:
     n: OrderStateNumeric = s.numeric(2)
     assert n.commissionAndFees == 1.57
     assert n.minCommission is None
+
+
+def test_order_state_views_give_four_decimals_unless_told() -> None:
+    state = OrderState(
+        commissionAndFees=Decimal("0.0035"),
+        initMarginAfter="300000.21",
+        maintMarginChange="0.0",
+        equityWithLoanChange="431.342000000001",
+    )
+    numeric = state.numeric()
+    shown = state.formatted()
+
+    assert numeric.commissionAndFees == 0.0035
+    assert numeric.initMarginAfter == 300000.21
+    assert numeric.maintMarginChange == 0.0
+    assert numeric.equityWithLoanChange == 431.342
+    assert shown.commissionAndFees == "0.0035"
+    assert shown.initMarginAfter == "300,000.2100"
+    assert shown.maintMarginChange == "0.0000"
+    assert shown.equityWithLoanChange == "431.3420"
+
+    assert state.numeric(digits=12).equityWithLoanChange == 431.342000000001
+    assert state.formatted(digits=12).equityWithLoanChange == "431.342000000001"
+
+
+@pytest.mark.parametrize(
+    ("fee", "digits", "shown"),
+    [
+        ("1.234999999", 2, "1.23"),
+        ("0.175", 2, "0.18"),
+        ("2.675", 2, "2.68"),
+        ("-2.675", 2, "-2.68"),
+        ("0.000000009", 9, "0.000000009"),
+    ],
+)
+def test_order_state_rounds_once_from_the_decimal_value(
+    fee: str, digits: int, shown: str
+) -> None:
+    state = OrderState(commissionAndFees=Decimal(fee), initMarginChange=fee)
+
+    for value in (
+        state.formatted(digits).commissionAndFees,
+        state.formatted(digits).initMarginChange,
+    ):
+        assert value == shown
+    assert state.numeric(digits).commissionAndFees == float(shown)
+    assert state.numeric(digits).initMarginChange == float(shown)
+    assert state.commissionAndFees == Decimal(fee)
+
+
+@examples()
+@given(
+    value=st.floats(-1e9, 1e9, allow_nan=False),
+    digits=st.integers(0, 8),
+)
+def test_order_state_views_agree(value: float, digits: int) -> None:
+    """At the same digits, numeric() and formatted() are the same number."""
+    state = OrderState(equityWithLoanAfter=str(value))
+
+    shown = str(state.formatted(digits).equityWithLoanAfter)
+    assert float(shown.replace(",", "")) == state.numeric(digits).equityWithLoanAfter
+
+
+@pytest.mark.parametrize("unset", ["", "nan", "inf", str(UNSET_DOUBLE)])
+def test_order_state_views_show_an_unset_value_as_none(unset: str) -> None:
+    state = OrderState(initMarginAfter=unset)
+
+    assert state.numeric().initMarginAfter is None
+    assert state.formatted().initMarginAfter is None
 
 
 def test_order_state_formatted_handles_decimal_and_none() -> None:
